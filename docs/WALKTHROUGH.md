@@ -6,6 +6,8 @@ Read this with the app open (`uv run streamlit run app.py`) and `src/harness_dem
 - **what to try** in the app,
 - **what you should see**.
 
+New to agents? Do the nine short lessons in [`learn/`](../learn) first; each one is a simple version of a step below.
+
 Every step works with `MODEL=fake` (no key). With a real mini model the answers read better, but the behaviour is the same.
 
 ---

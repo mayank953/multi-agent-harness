@@ -17,6 +17,7 @@ The example company is **Brightline Software** (fictional). Its employees ask th
 ---
 
 ## Contents
+- [Learn step by step: simple code first](#learn-step-by-step-simple-code-first)
 - [Quick start](#quick-start)
 - [What it does](#what-it-does)
 - [The six stages](#the-six-stages)
@@ -26,6 +27,28 @@ The example company is **Brightline Software** (fictional). Its employees ask th
 - [Configuration](#configuration)
 - [Testing and evals](#testing-and-evals)
 - [Extending it](#extending-it)
+
+---
+
+## Learn step by step: simple code first
+
+Start in `learn/`. Each lesson is one small script, about 15–25 lines, that teaches one idea. They grow in complexity, and together they lead into the full system in `src/`. Every lesson runs offline:
+
+```bash
+uv run python learn/01_chatbot.py
+```
+
+| Lesson | The idea | Where it grows up in the full system |
+|---|---|---|
+| [01_chatbot.py](learn/01_chatbot.py) | A chatbot is a list of messages plus one model call | `stages.mini_gpt` (v0) |
+| [02_tool_by_hand.py](learn/02_tool_by_hand.py) | The model *asks* for a tool; your code runs it | the agent loop |
+| [03_agent_loop.py](learn/03_agent_loop.py) | `create_agent` repeats that until the answer is ready | `stages.build_v1` |
+| [04_middleware.py](learn/04_middleware.py) | Code that wraps every call: a limit and a hook | `middleware.harness` (v2) |
+| [05_memory.py](learn/05_memory.py) | Same `thread_id` = same chat; the checkpointer remembers | v2 memory, v5 SQLite |
+| [06_approval.py](learn/06_approval.py) | Pause before a risky action, resume with a human decision | `stages.build_v3` |
+| [07_subagent.py](learn/07_subagent.py) | A specialist agent used like a tool | `stages.specialists`, `as_tool` (v4) |
+| [08_mcp.py](learn/08_mcp.py) | Tools served by another program | `mcp_tools.py`, people agent |
+| [09_evals.py](learn/09_evals.py) | Pass only if *every* run is right | `evals.py` (v5) |
 
 ---
 
@@ -46,7 +69,7 @@ For real answers, set one of these in `.env`:
 - `MODEL=openai:<your mini model>` with `OPENAI_API_KEY`
 
 ```bash
-uv run pytest -q                              # 27 tests: every stage, the UI, the evals
+uv run pytest -q                              # 36 tests: lessons, every stage, the UI, the evals
 uv run python -m harness_demo.evals v4        # golden set, LLM judge, pass^3
 uv run python servers/directory_server.py     # the MCP server on its own (stdio)
 ```
@@ -208,6 +231,7 @@ sequenceDiagram
 ```
 app.py                         Streamlit UI (Mini ChatGPT)
 servers/directory_server.py    MCP server: people directory (FastMCP, stdio)
+learn/01…09_*.py               Nine small lessons, simple → full system
 src/harness_demo/
   config.py                    Settings from the environment (one place)
   user_context.py              UserContext: who is asking (run context)
@@ -219,7 +243,7 @@ src/harness_demo/
   stages.py                    v0–v5 builders (single + multi-agent)
   evals.py                     Golden set, LLM judge, pass^k
 data/docs/                     The fictional company handbook
-tests/                         27 tests (stages, UI, evals), all offline
+tests/                         36 tests (lessons, stages, UI, evals), all offline
 docs/ARCHITECTURE.md           Architecture explained with 18 diagrams
 docs/WALKTHROUGH.md            Step-by-step guide through v0 → v5
 docs/HLD.md, docs/LLD.md       High- and low-level design
@@ -246,7 +270,7 @@ Everything is read once in `config.py`. See [.env.example](.env.example).
 
 ## Testing and evals
 
-- **`uv run pytest -q`**: 27 tests, offline.
+- **`uv run pytest -q`**: 36 tests, offline. Every lesson in `learn/` runs too.
   - Every harness layer: redaction, tool errors, permissions, short- and long-term memory, approve, edit and reject, the hook.
   - Every specialist, including MCP.
   - Durability across a "restart".
