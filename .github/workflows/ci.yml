@@ -19,3 +19,18 @@ jobs:
         run: uv run pytest -q
       - name: Evals (golden set, pass^3)
         run: uv run python -m harness_demo.evals
+
+  infra:
+    runs-on: ubuntu-latest   # synthesizes the CDK stack offline; nothing is deployed
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: uv sync
+      - name: Stack assertions (no AWS credentials)
+        run: uv run pytest -q
