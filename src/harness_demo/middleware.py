@@ -55,19 +55,27 @@ def make_profile(base_prompt: str, k: int = 5):
     return profile
 
 
+TRANSIENT = (ConnectionError, TimeoutError)   # worth retrying; bad input isn't
+
+
 def tool_error_message(exc, request):
     """Turn a crashing tool into a message the model can read and fix."""
     return f"{request.tool_call['name']} failed: {exc}. Fix the input."
 
 
 def is_private_url(url: str) -> bool:
-    """True for localhost, private networks and cloud metadata addresses."""
+    """True for localhost, private networks and cloud metadata addresses
+    (every address the name resolves to, IPv4 and IPv6)."""
     host = urlparse(url).hostname or ""
     try:
-        ip = ipaddress.ip_address(socket.gethostbyname(host))
-    except (OSError, ValueError):
+        infos = socket.getaddrinfo(host, None)
+    except (OSError, UnicodeError):
         return True                       # can't resolve: treat as unsafe
-    return ip.is_private or ip.is_loopback or ip.is_link_local
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local:
+            return True
+    return False
 
 
 @wrap_tool_call
@@ -78,10 +86,11 @@ def guard_tools(request, handler):
     call = request.tool_call
     domain = settings().company_domain
     if call["name"] == "send_email" and not str(
-            call["args"].get("to", "")).endswith(domain):
+            call["args"].get("to", "")).lower().endswith(domain.lower()):
         log.warning("blocked send_email to %s", call["args"].get("to"))
-        return ToolMessage(content=f"Blocked by policy: emails only to *{domain}.",
-                           tool_call_id=call["id"])
+        return ToolMessage(
+            content=f"Blocked by policy: emails only to *{domain}.",
+            tool_call_id=call["id"])
     if call["name"] == "fetch" and is_private_url(call["args"].get("url", "")):
         log.warning("blocked fetch of %s", call["args"].get("url"))
         return ToolMessage(content="Blocked by policy: internal addresses "
@@ -100,8 +109,9 @@ def harness(model, base_prompt: str, cfg: Settings | None = None):
         ModelCallLimitMiddleware(run_limit=cfg.max_model_calls),
         ToolCallLimitMiddleware(run_limit=cfg.max_tool_calls),
         ModelRetryMiddleware(max_retries=2),                # model blips
-        ToolRetryMiddleware(max_retries=2, initial_delay=0.5),
         ToolErrorMiddleware(tool_error_message),            # no crashes
+        ToolRetryMiddleware(max_retries=2, initial_delay=0.5,  # blips only
+                            retry_on=TRANSIENT, on_failure="error"),
         guard_tools,                                        # policy hook
         ContextEditingMiddleware(edits=[ClearToolUsesEdit(
             trigger=20_000, keep=3)]),                      # old results
@@ -111,8 +121,7 @@ def harness(model, base_prompt: str, cfg: Settings | None = None):
     ]
     if cfg.tool_selector_model:                             # many tools
         layers.append(LLMToolSelectorMiddleware(
-            model=get_model(cfg.tool_selector_model), max_tools=4,
-            always_include=["search_docs"]))
+            model=get_model(cfg.tool_selector_model), max_tools=4))
     if cfg.backup_model:                                    # outages
         layers.append(ModelFallbackMiddleware(get_model(cfg.backup_model)))
     return layers

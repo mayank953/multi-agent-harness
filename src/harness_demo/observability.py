@@ -10,10 +10,11 @@ Two views of the same runs:
 from __future__ import annotations
 
 import functools
-import os
 import time
 
 from langchain.agents.middleware import AgentMiddleware
+
+from .config import settings
 
 
 class Trace(AgentMiddleware):
@@ -38,7 +39,8 @@ class Trace(AgentMiddleware):
         start = time.perf_counter()
         result = handler(request)
         self.events.append({"step": "tool:" + request.tool_call["name"],
-                            "ms": _ms(start), "args": request.tool_call["args"]})
+                            "ms": _ms(start),
+                            "args": request.tool_call["args"]})
         return result
 
 
@@ -47,7 +49,7 @@ def _ms(start: float) -> int:
 
 
 def langfuse_enabled() -> bool:
-    return bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"))
+    return settings().langfuse_enabled
 
 
 @functools.cache

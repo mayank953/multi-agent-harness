@@ -1,4 +1,4 @@
-"""Check your setup before the workshop:  uv run python scripts/check_setup.py
+"""Check your setup before you start:  uv run python scripts/check_setup.py
 
 Prints what is configured and tries each connection. Never prints keys.
 """

@@ -7,7 +7,7 @@ answer it can threshold:
     Choice  "allow, escalate or block?" → a label + a probability per label
 
 LangChain's `BaseDecisionModel` is the interface (langchain_core.decisions).
-We provide two implementations, chosen by DECISION_MODEL:
+Three implementations, chosen by DECISION_MODEL:
 
     rules                 keyword rules: offline, free, used with MODEL=fake
     <provider:model>      any chat model answering with structured output
@@ -87,8 +87,10 @@ class ChatDecisionModel(BaseDecisionModel):
 
 
 def choice_answer(labels: list[str], label: str, confidence: float) -> ChoiceAnswer:
-    """Spread the leftover probability over the other labels."""
-    label = label if label in labels else labels[0]
+    """Spread the leftover probability over the other labels. An unknown
+    label is an error, so the guard that asked fails closed."""
+    if label not in labels:
+        raise ValueError(f"Decision model answered {label!r}, not one of {labels}")
     rest = (1 - confidence) / max(len(labels) - 1, 1)
     probs = {x: (confidence if x == label else rest) for x in labels}
     return ChoiceAnswer(type="choice", choice=label, probabilities=probs,

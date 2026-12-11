@@ -3,7 +3,7 @@
 **Where it fits:** Context & memory and State layers.
 
 ## Why the old memory "didn't work"
-The first version only saved a fact when you literally said "remember…", each stage kept its own in-memory store (lost on restart or when switching), and recall put any five facts in the prompt, not the relevant ones. Now:
+The first version only saved a fact when you literally said "remember…", each agent build kept its own in-memory store (lost on restart), and recall put any five facts in the prompt, not the relevant ones. Now:
 
 | | Short-term memory | Long-term memory |
 |---|---|---|
