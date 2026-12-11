@@ -39,7 +39,8 @@ def specialist(model, name: str, prompt: str, tools: list):
 
 def specialists(model) -> dict:
     return {
-        "docs": specialist(model, "docs_agent", prompts.DOCS_AGENT, [search_docs]),
+        "docs": specialist(model, "docs_agent", prompts.DOCS_AGENT,
+                           [search_docs]),
         "web": specialist(model, "web_agent", prompts.WEB_AGENT,
                           mcp_tools("tavily", "fetch")),
         "people": specialist(model, "people_agent", prompts.PEOPLE_AGENT,
@@ -52,8 +53,8 @@ def as_tool(agent, name: str, description: str):
     @tool(name, description=description)
     def ask(question: str, runtime: ToolRuntime[UserContext]) -> str:
         out = agent.invoke({"messages": [("user", question)]},
-                           context=current(runtime))      # same user, same rules
-        return out["messages"][-1].content                # only the answer
+                           context=current(runtime))   # same user, same rules
+        return out["messages"][-1].content             # only the answer
     return ask
 
 
