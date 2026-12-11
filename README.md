@@ -8,7 +8,7 @@ The example company is **Brightline Software** (fictional). Its employees ask th
 
 | 📘 Read this | What it gives you |
 |---|---|
-| [**Architecture, explained with diagrams**](docs/ARCHITECTURE.md) | 20 diagrams: the big picture, the harness layers, the agent loop, the middleware onion, multi-agent design, memory, approvals, MCP, failures, security, evals |
+| [**Architecture, explained with diagrams**](docs/ARCHITECTURE.md) | 18 diagrams: the big picture, the harness layers, the agent loop, the middleware onion, multi-agent design, memory, approvals, MCP, failures, security, evals |
 | [**Walkthrough**](docs/WALKTHROUGH.md) | Run it stage by stage: the problem, the code, what to try, what you'll see |
 | [**High-level design**](docs/HLD.md) | Requirements, numbers, architecture, request flow, trade-offs |
 | [**Low-level design**](docs/LLD.md) | Modules, classes, middleware order, data shapes, sequences |
@@ -220,7 +220,7 @@ src/harness_demo/
   evals.py                     Golden set, LLM judge, pass^k
 data/docs/                     The fictional company handbook
 tests/                         27 tests (stages, UI, evals), all offline
-docs/ARCHITECTURE.md           Architecture explained with 20 diagrams
+docs/ARCHITECTURE.md           Architecture explained with 18 diagrams
 docs/WALKTHROUGH.md            Step-by-step guide through v0 → v5
 docs/HLD.md, docs/LLD.md       High- and low-level design
 ```

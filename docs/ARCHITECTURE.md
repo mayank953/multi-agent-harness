@@ -112,6 +112,7 @@ flowchart TB
 The same harness, drawn as a stack from the screen down to the model. **Observability** runs down the side because it touches every layer.
 
 ```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 720, "nodeSpacing": 20, "rankSpacing": 18}}}%%
 flowchart TB
   subgraph STACK[" "]
     direction TB
@@ -126,10 +127,7 @@ flowchart TB
     L9["<b>9 · Model &amp; infra</b><br/>init_chat_model · model retries · fallback model"]
     L1 --> L2 --> L3 --> L4 --> L5 --> L6 --> L7 --> L8 --> L9
   end
-  OBS["<b>⟂ Observability</b><br/>Trace middleware<br/>(+ LangSmith)"]
-  OBS -.- L1
-  OBS -.- L5
-  OBS -.- L9
+  STACK -.- OBS["<b>⟂ Observability · touches every layer</b><br/>Trace middleware (+ LangSmith): every model and tool call, timings, tokens"]
 ```
 
 | Layer | Built in stage | Main code |
