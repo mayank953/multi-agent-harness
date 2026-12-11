@@ -1,12 +1,13 @@
 """Mini ChatGPT for CreateHQ employees.  Run:  uv run streamlit run app.py
 
-Branch 02: an agent with tools. You see each step it takes.
+Branch 03: an agent with our tools + tools from MCP servers.
 """
 from __future__ import annotations
 
 import streamlit as st
 
 from harness_demo.agent import build_agent
+from harness_demo.mcp_tools import mcp_status
 from harness_demo.models import describe, get_model
 from harness_demo.run import stream_run
 from harness_demo.user_context import DEMO_USERS
@@ -21,9 +22,13 @@ user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
 st.sidebar.caption(f"Model: {describe(get_model())}")
 if st.sidebar.button("➕ New chat", use_container_width=True):
     S.messages = []
+with st.sidebar.expander("Connections (MCP)"):
+    for srv in mcp_status():
+        st.write(("🟢 " if srv.ok else "🔴 ") + srv.name, ", ".join(srv.tools)
+                 or srv.error)
 
 st.title("💬 Mini ChatGPT")
-st.caption(f"Branch 02 · agent + tools · signed in as {user.name} ({user.role})")
+st.caption(f"Branch 03 · agent + MCP tools · signed in as {user.name} ({user.role})")
 
 
 def show(m):
@@ -36,7 +41,7 @@ def show(m):
 for m in S.messages:
     show(m)
 
-if prompt := st.chat_input("Ask about leave, expenses, maths…"):
+if prompt := st.chat_input("Ask about leave, people, news, maths…"):
     S.messages.append({"role": "user", "content": prompt})
     show(S.messages[-1])
     history = [(m["role"], m["content"]) for m in S.messages]

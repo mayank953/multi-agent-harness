@@ -8,6 +8,7 @@ import os
 import sys
 
 from harness_demo.config import ROOT, settings
+from harness_demo.mcp_tools import mcp_status
 from harness_demo.models import PROVIDERS, describe, get_model
 
 OK, WARN, FAIL = "✅", "⚠️ ", "❌"
@@ -43,7 +44,15 @@ def check_model() -> None:
         line(FAIL, f"Model {cfg.model}", f"{type(e).__name__}: {str(e)[:120]}")
 
 
-CHECKS = [check_python, check_env_file, check_model]
+def check_mcp() -> None:
+    if "tavily" in settings().mcp_servers and not settings().tavily_api_key:
+        line(WARN, "Tavily key", "empty: search works with limits; get a free key at tavily.com")
+    for srv in mcp_status():
+        line(OK if srv.ok else FAIL, f"MCP {srv.name}",
+             ", ".join(srv.tools) if srv.ok else srv.error)
+
+
+CHECKS = [check_python, check_env_file, check_model, check_mcp]
 
 if __name__ == "__main__":
     for check in CHECKS:

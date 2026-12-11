@@ -18,9 +18,15 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 # The first rule whose tool is bound and whose pattern matches wins.
 POLICY = (r"leave|holiday|expense|hotel|policy|security|pricing|handbook|"
           r"our |sick|parental|export|salary|band")
+PEOPLE = r"who is|colleague|contact|team members|which team|in the .* team"
+NEWS = r"news|latest|today|web|online|this week|released"
 RULES = [
     ("calculator", r"\d+\s*[-+*/]\s*\d+|calculate|how much is"),
+    ("find_colleague", PEOPLE),
     ("search_docs", POLICY),
+    ("get_current_time", r"what time|time is it|current time"),
+    ("fetch", r"https?://"),
+    ("tavily_search", NEWS),
 ]
 
 
@@ -77,6 +83,15 @@ def tool_args(name: str, question: str) -> dict[str, Any]:
     if name == "calculator":
         m = re.search(r"[\d.]+\s*[-+*/]\s*[\d.()+\-*/\s]+", question)
         return {"expression": (m.group(0) if m else "1+1").strip()}
-    if name == "search_docs":
+    if name in ("search_docs", "tavily_search"):
         return {"query": question[:200]}
+    if name == "find_colleague":
+        m = re.search(r"who is (\w+)|contact (\w+)|colleague (\w+)", question,
+                      re.I)
+        return {"name": next((g for g in (m.groups() if m else ()) if g),
+                             "Sam")}
+    if name == "get_current_time":
+        return {"timezone": "Asia/Kolkata"}
+    if name == "fetch":
+        return {"url": re.search(r"https?://\S+", question).group(0)}
     return {"question": question[:300]}

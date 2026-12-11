@@ -11,6 +11,8 @@ dependencies = [
     "langchain-openrouter>=0.3",
     "python-dotenv>=1.0",
     "streamlit>=1.50",
+    "langchain-mcp-adapters>=0.3.2",
+    "mcp>=1.30.0",
 ]
 
 [dependency-groups]

@@ -21,10 +21,17 @@ class Settings:
 
     model: str = "fake"            # provider:model, e.g. anthropic:claude-haiku-5-5
     docs_dir: pathlib.Path = field(default=ROOT / "data" / "docs")
+    mcp_servers: tuple[str, ...] = ("directory",)   # see mcp_tools.py
+    tavily_api_key: str = ""
 
     @classmethod
     def from_env(cls) -> Settings:
-        return cls(model=os.getenv("MODEL", "fake"))
+        return cls(
+            model=os.getenv("MODEL", "fake"),
+            mcp_servers=tuple(s.strip() for s in os.getenv(
+                "MCP_SERVERS", "directory").split(",") if s.strip()),
+            tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
+        )
 
 
 def settings() -> Settings:
