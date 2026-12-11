@@ -70,7 +70,6 @@ for m in saved:
                 st.caption(step)
 
 # ---------------------------------------------------------------- one run
-S.setdefault("pending", {})                   # thread_id -> approval request
 
 
 def run(payload):
@@ -85,8 +84,6 @@ def run(payload):
             elif ev.kind == "token":
                 answer += ev.text
                 box.markdown(answer + "▌")
-            elif ev.kind == "interrupt":
-                S.pending[S.thread] = ev.data
         status.update(label=f"Done · {len(steps)} steps", state="complete",
                       expanded=False)
         box.markdown(answer)
@@ -96,7 +93,8 @@ def run(payload):
 
 
 # ---------------------------------------------------------------- approval
-pending = S.pending.get(S.thread)
+snapshot = agent.get_state(cfg)              # a paused run lives in the checkpointer,
+pending = snapshot.interrupts[0].value if snapshot.interrupts else None  # not the page
 if pending:
     with st.chat_message("assistant"):
         st.warning("Approval needed before this action runs:")
@@ -114,7 +112,6 @@ if pending:
         if r.button("❌ Reject"):
             decision = {"type": "reject", "message": "The user said no."}
         if decision:
-            S.pending.pop(S.thread)
             run(Command(resume={"decisions": [decision]}))
 
 # ---------------------------------------------------------------- input
@@ -125,6 +122,7 @@ if prompt := st.chat_input("Ask about leave, people, news, or tell me about you�
         save_thread(state.store, user.user_id, S.thread, prompt)
     run({"messages": [("user", prompt)]})   # the checkpointer has the rest
 
-if OUTBOX:
-    with st.sidebar.expander(f"Outbox · {len(OUTBOX)} sent"):
-        st.json(OUTBOX)
+sent = [e for e in OUTBOX if e["from"] == user.email]   # only your own emails
+if sent:
+    with st.sidebar.expander(f"Outbox · {len(sent)} sent"):
+        st.json(sent)
