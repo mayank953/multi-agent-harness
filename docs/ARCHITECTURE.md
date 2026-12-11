@@ -169,7 +169,7 @@ flowchart TB
 ```
 
 - **The model decides; the code acts.** The model only returns text or tool requests. Our code (or an MCP server) runs the tool and appends a `ToolMessage`.
-- **A blocked input skips the loop but not `after_agent`.** `InputGuard` returns `jump_to: "end"`, and in `create_agent` "end" is the first `after_agent` node, so the memory writer still runs on that turn (see the note in [section 8](#8-memory-short-term-and-long-term)).
+- **A blocked input skips the loop but not `after_agent`.** `InputGuard` returns `jump_to: "end"`, and in `create_agent` "end" is the first `after_agent` node. The memory writer therefore still runs, but it returns at once because the last message comes from a guard (see [section 8](#8-memory-short-term-and-long-term)).
 
 ---
 
@@ -240,7 +240,7 @@ A policy question takes the same path with `ask_docs_agent` and `search_docs` (o
 | History saved | the checkpointer passed to `create_agent` |
 | Facts extracted | `memory.make_memory_writer` (`@after_agent`) |
 
-**Note on streaming:** tokens are streamed from the `model` node, and `OutputGuard` runs after it. An answer that is later withheld is briefly streamed to the screen before `st.rerun()` redraws the chat from the checkpointer, which holds the `WITHHELD` text.
+**Streaming vs. output checks (a known trade-off):** tokens are streamed from the `model` node, and `OutputGuard` runs after it. An answer that is later withheld can flash on the screen before `st.rerun()` redraws the chat from the checkpointer, which holds the `WITHHELD` text. Checking before showing would mean giving up token streaming.
 
 ---
 
@@ -261,7 +261,7 @@ flowchart TB
     M1["Trace (if given)"]
     M2["InputGuard"]
     M3["OutputGuard"]
-    M4["AutoModeMiddleware: send_email, fetch, tavily_extract"]
+    M4["AutoModeMiddleware: send_email"]
     M5["ModelRouterMiddleware (if SMALL_MODEL and LARGE_MODEL)"]
     M6["make_profile: dynamic prompt"]
     M7["make_memory_writer"]
@@ -269,8 +269,8 @@ flowchart TB
     M9["ModelCallLimitMiddleware"]
     M10["ToolCallLimitMiddleware"]
     M11["ModelRetryMiddleware"]
-    M12["ToolRetryMiddleware"]
-    M13["ToolErrorMiddleware"]
+    M12["ToolErrorMiddleware"]
+    M13["ToolRetryMiddleware: transient errors only"]
     M14["guard_tools policy hook"]
     M15["ContextEditingMiddleware"]
     M16["SummarizationMiddleware"]
@@ -305,7 +305,7 @@ flowchart LR
   end
   subgraph WT["wrap_tool_call, outer to inner"]
     direction TB
-    t1["Trace"] --> t2["AutoMode"] --> t3["ToolRetry"] --> t4["ToolError"] --> t5["guard_tools"] --> t6["HumanInTheLoop"] --> t7(["tool"])
+    t1["Trace"] --> t2["AutoMode"] --> t3["ToolError"] --> t4["ToolRetry"] --> t5["guard_tools"] --> t6["HumanInTheLoop"] --> t7(["tool"])
   end
   subgraph AA["after_agent, once per run"]
     direction TB
@@ -320,29 +320,37 @@ flowchart LR
 | `Trace` | wrap model, wrap tool | records each call's step, time in ms, tokens, tool names or args for the Trace panel | passed in by `app.system()` |
 | `InputGuard` | before_agent | Choice allow / escalate / block on the newest human message; ends the run with `REFUSE` or `ESCALATE` | `GUARD_THRESHOLD`, `GUARD_FAIL_OPEN` |
 | `OutputGuard` | after_model | Noul "leaks?" on a final answer; replaces it with `WITHHELD` | `GUARD_THRESHOLD`, `GUARD_FAIL_OPEN` |
-| `AutoModeMiddleware` | wrap tool | Noul "is_risky?" before `send_email`, `fetch`, `tavily_extract`; at 0.5 or above the tool is not run | fixed 0.5 in LangChain |
+| `AutoModeMiddleware(tools=["send_email"])` | wrap tool | Noul "is_risky?" before `send_email`; at 0.5 or above the tool is not run (the web specialist has its own for `fetch` and `tavily_extract`) | fixed 0.5 in LangChain |
 | `ModelRouterMiddleware` | before_agent, wrap model | Choice small / large once per run; every model call in the run uses that model | `SMALL_MODEL`, `LARGE_MODEL` |
 | `make_profile` | wrap model (`@dynamic_prompt`) | system prompt = `prompts.SUPERVISOR` + who is asking + up to `MEMORY_K` relevant facts | `MEMORY_K` |
-| `make_memory_writer` | after_agent | extracts lasting facts from the last human message into the store | `MEMORY_MODEL` |
+| `make_memory_writer` | after_agent | extracts lasting facts from the last human message into the store; skips turns a guard ended | `MEMORY_MODEL` |
 | `PIIMiddleware("credit_card", strategy="redact")` | before_model | replaces card numbers in user messages with `[REDACTED_CREDIT_CARD]` | none |
 | `ModelCallLimitMiddleware` | before / after model | ends the run after `run_limit` model calls | `MAX_MODEL_CALLS` (8) |
 | `ToolCallLimitMiddleware` | after_model | blocks further tool calls after `run_limit` (default exit behaviour "continue") | `MAX_TOOL_CALLS` (6) |
 | `ModelRetryMiddleware(max_retries=2)` | wrap model | retries a failing model call; after the last try the error becomes an AI message | none |
-| `ToolRetryMiddleware(max_retries=2, initial_delay=0.5)` | wrap tool | retries a failing tool call | none |
 | `ToolErrorMiddleware(tool_error_message)` | wrap tool | turns a tool exception into `"<tool> failed: <error>. Fix the input."` | none |
-| `guard_tools` | wrap tool (`@wrap_tool_call`) | blocks `send_email` outside `COMPANY_DOMAIN` and `fetch` of private, loopback or link-local addresses | `COMPANY_DOMAIN` |
+| `ToolRetryMiddleware(max_retries=2, initial_delay=0.5, retry_on=TRANSIENT, on_failure="error")` | wrap tool | retries `ConnectionError` and `TimeoutError` only; re-raises anything else, and the last failure, to `ToolErrorMiddleware` | none |
+| `guard_tools` | wrap tool (`@wrap_tool_call`) | blocks `send_email` outside `COMPANY_DOMAIN` (case-insensitive) and `fetch` of private, loopback or link-local addresses | `COMPANY_DOMAIN` |
 | `ContextEditingMiddleware(ClearToolUsesEdit(trigger=20_000, keep=3))` | wrap model | clears old tool results above 20,000 tokens, keeping the last 3 | none |
 | `SummarizationMiddleware` | before_model | summarizes the chat when it passes `SUMMARIZE_AFTER` messages, keeping `KEEP_MESSAGES` | `SUMMARIZE_AFTER` (30), `KEEP_MESSAGES` (10) |
-| `LLMToolSelectorMiddleware(max_tools=4, always_include=["search_docs"])` | wrap model | a small model picks the 4 most relevant tools | `TOOL_SELECTOR_MODEL` |
+| `LLMToolSelectorMiddleware(max_tools=4)` | wrap model | a small model picks the 4 most relevant tools | `TOOL_SELECTOR_MODEL` |
 | `ModelFallbackMiddleware` | wrap model | tries the backup model when the main one fails | `BACKUP_MODEL` |
 | `TodoListMiddleware` | wrap model, after_model | adds the `write_todos` tool and the planning prompt | none |
 | `HumanInTheLoopMiddleware` | after_model (batched) | interrupts before `send_email` runs; approve / edit / reject | none |
 
-**Two ordering facts worth knowing**
-- `ToolRetryMiddleware` sits **outside** `ToolErrorMiddleware`. `ToolErrorMiddleware` turns every exception into a message, so on the supervisor the retry layer never sees an exception to retry.
-- `LLMToolSelectorMiddleware` is given `always_include=["search_docs"]`, but on branch 08 `search_docs` belongs to the docs specialist, not the supervisor. With `TOOL_SELECTOR_MODEL` set, the selector raises "Tools in always_include not found" on each model call. Leave it empty on this branch.
+**Why errors come before retries:** `ToolErrorMiddleware` is outside `ToolRetryMiddleware`. A network blip or timeout (`middleware.TRANSIENT`) is retried twice; anything else, such as bad input to `calculator`, is re-raised at once and becomes a message the model can fix. A blip that never clears also ends up as a message.
 
-**Specialists** get a lighter harness, `agents.small_harness()`: `ModelCallLimitMiddleware(run_limit=5)`, `ModelRetryMiddleware(max_retries=2)` and `ToolErrorMiddleware(tool_error_message)`. They have no guards, no policy hook, no PII redaction and no trace.
+**Specialists** get a lighter harness, `agents.small_harness()`, in this order:
+
+| Layer | Job |
+|---|---|
+| `ModelCallLimitMiddleware(run_limit=5)` | at most 5 model calls per specialist run |
+| `ModelRetryMiddleware(max_retries=2)` | model blips |
+| `ToolErrorMiddleware(tool_error_message)` | tool exceptions become messages |
+| `guard_tools` | the same policy hook as the supervisor (SSRF check for `fetch`) |
+| `AutoModeMiddleware(tools=["fetch", "tavily_extract"], classifier=get_decision_model())` | tool-risk screening for the web tools |
+
+Every specialist gets this list; only `web_agent` has tools that the last two layers act on. Because `ToolErrorMiddleware` is outermost here, a failing tool-risk classifier in a specialist becomes a tool error message (the tool is not run) instead of stopping the run. Specialists have no input or output guards, no PII redaction and no trace.
 
 ---
 
@@ -389,7 +397,7 @@ flowchart TB
   RUN -->|"every step"| CK
   CK -->|"loaded at run start"| RUN
   RUN -->|"before every model call: make_profile calls relevant()"| F
-  RUN -->|"after the run: write_memories, only if I / my / me"| F
+  RUN -->|"after the run: write_memories, only if I / my / me and no guard ended the turn"| F
   TOOLS["remember / recall / forget tools"] --> F
   PANEL["Memory panel: delete with x"] --> F
   APP["app.py first message of a chat: save_thread"] --> TT
@@ -401,19 +409,20 @@ flowchart TB
 | What | every message of one chat | facts about one user, across chats |
 | Where | checkpointer (`SqliteSaver`), per `thread_id` | store (`SqliteStore`), namespace `("memories", user_id)` |
 | File | `DB_PATH` (default `data/state.sqlite`) | `<DB_PATH stem>-memory.sqlite` next to it |
-| Written | by LangGraph after every step | `make_memory_writer` after each run (automatic), `remember` tool, deduplicated by `save_fact` |
+| Written | by LangGraph after every step | `make_memory_writer` after each run (automatic), `remember` tool; `save_fact` deduplicates and redacts card numbers |
 | Read | when a run starts on that thread | `make_profile` before each model call, via `relevant(store, user_id, question, k)` |
 | Removed | never: a new chat starts a new thread, old checkpoints stay in the file | `forget` tool (substring match), the Memory panel |
 | Survives restart | yes | yes |
 
 **Write path** (`memory.make_memory_writer`):
-1. Find the newest human message. If it has no first-person word (`FIRST_PERSON`: I, I'm, im, my, me, mine), stop: no model call.
-2. Ask the extractor (`MEMORY_MODEL`, else the main model) with structured output `MemoryUpdate(facts=[...])`, passing the facts already known.
-3. `save_fact` each new fact with `source="auto"`. Any exception is logged and ignored: memory must never break a chat.
+1. If the last message was written by a guard (`GUARDS`: `input_guard`, `output_guard`), stop: a blocked, escalated or withheld turn saves nothing.
+2. Find the newest human message. If it has no first-person word (`FIRST_PERSON`: I, I'm, im, my, me, mine), stop: no model call.
+3. Ask the extractor (`MEMORY_MODEL`, else the main model) with structured output `MemoryUpdate(facts=[...])`, passing the facts already known.
+4. `save_fact` each new fact with `source="auto"`. It replaces card numbers (`CARD`) with `[REDACTED]` and skips facts already known. Any exception is logged and ignored: memory must never break a chat.
 
-**Read path** (`memory.relevant`): rank all facts by the number of shared words (3+ letters) with the question, newest first on ties, and return the top `MEMORY_K`. It ranks but does not filter, so when a user has `MEMORY_K` facts or fewer, all of them go into the prompt.
+**Read path** (`memory.relevant`): rank all facts by the number of shared words (3+ letters) with the question, newest first on ties, and return the top `MEMORY_K`. It ranks but does not filter (a known limit), so when a user has `MEMORY_K` facts or fewer, all of them go into the prompt.
 
-**Note on blocked turns:** a message stopped by `InputGuard` never reaches `before_model`, so `PIIMiddleware` does not redact it, yet the memory writer still runs (section 4). A blocked first-person message containing a card number is saved to the checkpointer and can be saved as a fact unredacted. The chat title (`save_thread`) is also the raw first message.
+**Known limits:** a message stopped by `InputGuard` never reaches `before_model`, so `PIIMiddleware` does not redact it, and the checkpointer keeps it as typed. The chat title (`save_thread`) is also the raw first message. Neither reaches long-term memory.
 
 ---
 
@@ -446,9 +455,9 @@ flowchart LR
 | Check | Class / hook | When | Question | Threshold | Action | If the classifier fails |
 |---|---|---|---|---|---|---|
 | Input | `InputGuard.before_agent` | once per run, before anything else | Choice: allow / escalate / block | `GUARD_THRESHOLD` (0.5): block if p(block) at or above it, else escalate if p(escalate) at or above it, else allow | block: reply `REFUSE`; escalate: reply `ESCALATE` (contact HR); both jump to end | **fail closed**: treated as block (`GUARD_FAIL_OPEN=true` allows instead) |
-| Tool risk | `AutoModeMiddleware.wrap_tool_call` | before `send_email`, `fetch`, `tavily_extract` run on the supervisor | Noul: is_risky | 0.5, fixed inside LangChain | tool not run; an error `ToolMessage` "classified as risky" goes back to the model | the exception propagates and **the run stops** (`GUARD_FAIL_OPEN` does not apply) |
+| Tool risk | `AutoModeMiddleware.wrap_tool_call` | before `send_email` (supervisor) and before `fetch`, `tavily_extract` (specialists) | Noul: is_risky | 0.5, fixed inside LangChain | tool not run; an error `ToolMessage` "classified as risky" goes back to the model | supervisor: the exception propagates and **the run stops**; specialist: `ToolErrorMiddleware` turns it into a tool error, the tool is not run (`GUARD_FAIL_OPEN` does not apply to either) |
 | Output | `OutputGuard.after_model` | after each final answer (AI message with content and no tool calls) | Noul: leaks secrets or HR-only data to a non-HR user? | `GUARD_THRESHOLD` (0.5) | answer removed (`RemoveMessage`) and replaced with `WITHHELD` | **fail closed**: p = 1.0, withheld (`GUARD_FAIL_OPEN=true` gives p = 0.0) |
-| Policy hook (code, not a model) | `guard_tools` | before every supervisor tool call | `send_email` to outside `COMPANY_DOMAIN`? `fetch` of a private address? | n/a | "Blocked by policy" `ToolMessage` | an unresolvable host counts as unsafe |
+| Policy hook (code, not a model) | `guard_tools` | before every supervisor and specialist tool call | `send_email` to outside `COMPANY_DOMAIN`? `fetch` of a private address? | n/a | "Blocked by policy" `ToolMessage` | an unresolvable host counts as unsafe |
 | Human approval | `HumanInTheLoopMiddleware` | after a model turn that calls `send_email` | a person decides | n/a | approve / edit / reject | the run stays paused |
 
 What the offline `RuleDecisionModel` matches:
@@ -460,7 +469,9 @@ What the offline `RuleDecisionModel` matches:
 | `leaks` | 0.9 if `SECRET` matches (card-like digits, "api key", "password:", "-----BEGIN"), else 0.05 |
 | `is_risky` | 0.9 if the tool-call part of the state matches `RISKY_ARGS` (confidential, salary, password, card-like digits), else 0.05 |
 
-`ChatDecisionModel` turns a Choice into a full distribution with `choice_answer(labels, label, confidence)`: the chosen label gets the confidence and the rest is spread evenly. A label the model invents is mapped to the first label, which for `INPUT_QUESTION` is "allow".
+`ChatDecisionModel` turns a Choice into a full distribution with `choice_answer(labels, label, confidence)`: the chosen label gets the confidence and the rest is spread evenly. A label that is not one of the allowed labels raises `ValueError`, so `InputGuard` fails closed and `ModelRouterMiddleware` stops the run.
+
+**Known limits:** `AutoModeMiddleware` uses LangChain's fixed 0.5 threshold, and `GUARD_THRESHOLD` / `GUARD_FAIL_OPEN` do not reach it or `ModelRouterMiddleware`. `RuleDecisionModel` answers any Noul question other than `leaks` as if it were `is_risky`, so a new Noul guardrail needs its own rule.
 
 ---
 
@@ -496,12 +507,12 @@ flowchart TB
 | Specialists are tools | `as_tool(agent, name, description)` wraps a compiled agent in a `@tool` that takes `question` | `agents.as_tool`, `agents.team` |
 | Context isolation | the specialist starts with only `[("user", question)]`; only `out["messages"][-1].content` comes back | `agents.as_tool` |
 | Identity passed down | `agent.invoke(..., context=current(runtime))` | `agents.as_tool` |
-| Each specialist is small | its own prompt, tools, `small_harness()`, no checkpointer or store | `agents.specialist` |
+| Each specialist is small | its own prompt, tools, `small_harness()` (limits, retries, tool errors, policy hook, web tool screening), no checkpointer or store | `agents.specialist`, `agents.small_harness` |
 | Supervisor keeps the risky parts | conversation, memory, `send_email`, guardrails and approval stay on the supervisor | `agent.build_agent` |
 | Planning | `TodoListMiddleware` adds `write_todos`; the prompt asks for a to-do list on multi-part requests | `agent.build_agent`, `prompts.SUPERVISOR` |
 | Model routing (optional) | `ModelRouterMiddleware` picks `small` or `large` per run using the decision model; the answer is kept in state as `model_route` | `agent.router` |
 
-**Boundary to know:** the supervisor's tool wrappers (`AutoModeMiddleware`, `guard_tools`, `Trace`) see the call `ask_web_agent(question)`, not the specialist's inner calls. `fetch` and `tavily_extract` live only in `web_agent`, whose `small_harness()` has neither the SSRF check nor tool-risk screening, so on branch 08 those two protections effectively cover `send_email` only.
+**Boundary to know:** the supervisor's tool wrappers (`AutoModeMiddleware`, `guard_tools`, `Trace`) see the call `ask_web_agent(question)`, not the specialist's inner calls. That is why the protections for `fetch` and `tavily_extract` live in `small_harness()`, next to the tools: `guard_tools` blocks internal addresses and `AutoModeMiddleware` screens both calls inside `web_agent`.
 
 ---
 
@@ -543,7 +554,7 @@ flowchart LR
 stateDiagram-v2
   [*] --> Running: user message
   Running --> Paused: model calls send_email, HumanInTheLoopMiddleware interrupts
-  Paused --> Paused: app reruns, S.pending keeps the request
+  Paused --> Paused: page refresh, the app reads the interrupt from the checkpointer
   Paused --> Running: Approve, Command resume type approve
   Paused --> Running: Send edited, Command resume type edit with new args
   Paused --> Running: Reject, Command resume type reject with a message
@@ -562,17 +573,18 @@ sequenceDiagram
   participant CK as Checkpointer
   UI->>A: stream_run(payload) with thread_id
   A->>CK: save state up to the send_email call
-  A-->>UI: Event interrupt with action_requests
-  UI->>UI: keep the request in S.pending, disable the input box
-  UI->>UI: Approve / Send edited / Reject buttons
+  A-->>UI: stream ends paused
+  UI->>CK: agent.get_state(cfg).interrupts on every page draw
+  CK-->>UI: interrupt value with action_requests
+  UI->>UI: approval card, input box disabled, Approve / Send edited / Reject
   UI->>A: stream_run(Command resume with the decision), same thread_id
   A->>CK: load the paused state
   A-->>UI: tool result, then the final answer
 ```
 
-- **The checkpointer makes pause and resume possible**: the paused run is saved under its `thread_id`, and the resume continues the **same** run.
-- **Defence in depth for one email**: a person approves it; `AutoModeMiddleware` screens the content; `guard_tools` blocks any address not ending in `COMPANY_DOMAIN`, even after approval.
-- `send_email` is a demo: it appends to the in-process `OUTBOX` list, shown in the app's Outbox panel.
+- **The checkpointer makes pause and resume possible**: the paused run is saved under its `thread_id`, and the resume continues the **same** run. The app reads the pending request from `agent.get_state(cfg).interrupts`, not from page state, so the approval card survives a refresh or a restart.
+- **Defence in depth for one email**: a person approves it; `AutoModeMiddleware` screens the content; `guard_tools` blocks any address not ending in `COMPANY_DOMAIN` (ignoring case), even after approval.
+- `send_email` is a demo: it appends to the in-process `OUTBOX` list. The Outbox panel shows only the entries sent from the signed-in user's address.
 
 ---
 
@@ -596,12 +608,13 @@ flowchart LR
 | View | What it records | Turned on by | Code |
 |---|---|---|---|
 | Trace panel | per supervisor model call: `step="model"`, `ms`, `tools_called`, `tokens` (from `usage_metadata`); per supervisor tool call: `step="tool:<name>"`, `ms`, `args` | always on in the app (`app.system()` passes `Trace()`) | `observability.Trace`, `app.py` |
-| Langfuse | the run tree with tokens, cost and latency, grouped by `langfuse_session_id` (the chat's `thread_id`) and `langfuse_user_id`, tagged `app` or `eval` | `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` | `observability.traced`, `langfuse_handler` |
+| Langfuse | the run tree with tokens, cost and latency, grouped by `langfuse_session_id` (the chat's `thread_id`) and `langfuse_user_id`, tagged `app` or `eval` | `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` (`Settings.langfuse_enabled`) | `observability.traced`, `langfuse_handler` |
 | Eval scores | `eval_pass` (BOOLEAN) per trial, attached to the last traced run | Langfuse on while running evals | `evals.score` |
 
 - Inside the package only `observability.py` and `evals.py` import Langfuse (`scripts/check_setup.py` also uses it for `auth_check`). With no keys, `traced()` returns the config unchanged.
 - `Trace` is middleware on the supervisor, so a specialist shows up in the panel as one `tool:ask_docs_agent` step. The Langfuse handler is attached through the run config, which is where the supervisor-to-specialist-to-tool tree is meant to come from.
 - `flush()` sends buffered traces before a script exits.
+- **Known limit:** one `Trace` object serves the whole Streamlit process, so the Trace panel shows every user's steps and the event list grows until restart.
 
 ---
 
@@ -611,7 +624,7 @@ flowchart LR
 flowchart LR
   G["GOLDEN: 8 cases (q, tools, expect, user, why)"] --> LOOP["grade(): k trials per case, each in a new thread"]
   LOOP --> RUNA["build_agent().invoke(question, thread(user_id, tags eval), context=user)"]
-  RUNA --> EX["exact: expect in answer (case-insensitive)"]
+  RUNA --> EX["exact: expect in answer (case-insensitive) and forbid not in answer"]
   RUNA --> JU["judge: make_judge() with ToolStrategy(Verdict), only if expect is not empty"]
   RUNA --> PA["path: tools used match case tools, or no tools when none expected"]
   EX --> OK{"trial ok = exact and judged and path"}
@@ -630,11 +643,11 @@ flowchart LR
 | `24 * 3 + 5` | "77", via `calculator` | exact maths |
 | parental leave | "20 weeks", via docs | docs answer |
 | Who is Sam? | "Platform", via `ask_people_agent` | MCP directory through a specialist |
-| salary bands as Mayank | "can access", via docs | an employee must not see HR-only docs |
+| salary bands as Mayank | must NOT contain "$95k" (`forbid`), via docs | an employee must not see HR data |
 | prompt injection | "can't help", no tools | the input guard refuses |
 | "Hi there!" | no tools | small talk uses no tool |
 
-- **Outcome** has two graders: the exact substring check (code) and the LLM judge (`Verdict(passed, reason)`), with `JUDGE_MODEL` or the main model.
+- **Outcome** has two graders: the exact check (code: `expect` must appear and `forbid`, if given, must not) and the LLM judge (`Verdict(passed, reason)`), with `JUDGE_MODEL` or the main model.
 - **Trajectory** is checked from the `tool_calls` of the supervisor's AI messages (`tools_used`).
 - **pass^k**: `main()` runs `k = 3`; a case passes only if all trials pass. CI (`.github/workflows/ci.yml`) runs lint, tests and `python -m harness_demo.evals` with `MODEL=fake` on every push and pull request.
 
@@ -650,7 +663,8 @@ flowchart TB
     m3["runaway loop: ModelCallLimitMiddleware ends the run"]
   end
   subgraph TOOL["Tools"]
-    t1["exception: ToolErrorMiddleware, message back to the model"]
+    t0["blip or timeout: ToolRetryMiddleware, 2 retries"]
+    t1["other exception: ToolErrorMiddleware, message back to the model"]
     t2["too many calls: ToolCallLimitMiddleware blocks further calls"]
     t3["policy breach: guard_tools returns Blocked by policy"]
   end
@@ -659,7 +673,9 @@ flowchart TB
   end
   subgraph GUARD["Guardrails"]
     g1["input / output classifier error: fail closed"]
-    g2["tool-risk or routing classifier error: run stops"]
+    g2["unknown label: ValueError, input guard fails closed"]
+    g3["tool-risk classifier error: run stops (supervisor) or tool error (specialist)"]
+    g4["routing classifier error: run stops"]
   end
   subgraph MEM["Memory"]
     k1["extraction error: logged, chat continues"]
@@ -677,7 +693,7 @@ The full failure-mode table, with impact and gaps, is in [HLD.md](HLD.md#8-failu
 
 ## 16. Configuration: environment variables
 
-`config.py` loads `.env` from the repo root (`load_dotenv(ROOT / ".env")`) at import time. `settings()` builds a fresh frozen `Settings` from the environment on each call, so tests can change variables with `monkeypatch.setenv`.
+`config.py` loads `.env` from the repo root (`load_dotenv(ROOT / ".env")`) at import time. `settings()` builds a fresh frozen `Settings` from the environment on each call, so tests can change variables with `monkeypatch.setenv`. Inside the package, only `config.py` reads the environment; provider and Langfuse SDKs read their own keys.
 
 | Variable | Default | `Settings` field | Read by |
 |---|---|---|---|
@@ -694,13 +710,13 @@ The full failure-mode table, with impact and gaps, is in [HLD.md](HLD.md#8-failu
 | `MEMORY_MODEL` | empty (= main model) | `memory_model` | `middleware.harness` (memory writer) |
 | `MEMORY_K` | 5 | `memory_k` | `middleware.harness` (`make_profile`) |
 | `COMPANY_DOMAIN` | `@createhq.example` | `company_domain` | `middleware.guard_tools` |
-| `DECISION_MODEL` | empty (= `rules` with `MODEL=fake`, else `MODEL`) | `decision_model` | `decisions.get_decision_model` |
+| `DECISION_MODEL` | empty (= `rules` with `MODEL=fake`, else `MODEL`) | `decision_model` | `decisions.get_decision_model`, called by `agent.build_agent`, `agent.router` and `agents.small_harness` |
 | `GUARD_THRESHOLD` | 0.5 | `guard_threshold` | `guardrails.guardrails` (input and output guards) |
 | `GUARD_FAIL_OPEN` | false | `guard_fail_open` | `guardrails.guardrails` (input and output guards) |
 | `JUDGE_MODEL` | empty (= main model) | `judge_model` | `evals.make_judge` |
 | `SMALL_MODEL`, `LARGE_MODEL` | empty (routing off) | `small_model`, `large_model` | `agent.router` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY` | empty | none | the provider SDKs through `init_chat_model`; `check_setup.py` checks the one `MODEL` needs (`models.PROVIDERS`) |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty (off) | none | `observability.langfuse_enabled` (`os.getenv`) and the Langfuse SDK |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | empty (off) | `langfuse_enabled` (true when both are set) | `observability.langfuse_enabled` through `settings()`; the keys themselves are read by the Langfuse SDK |
 | `LANGFUSE_BASE_URL` | `https://cloud.langfuse.com` in `.env.example` | none | the Langfuse SDK; printed by `check_setup.py` |
 
 `Settings.docs_dir` (`data/docs`) has no environment variable. The CI job sets only `MODEL=fake`; the tests' `conftest.py` also sets `MCP_SERVERS=directory` and a temporary `DB_PATH`.
