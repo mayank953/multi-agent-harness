@@ -18,7 +18,7 @@ agent = create_agent(
 )
 cfg = {"configurable": {"thread_id": "1"}}
 
-out = agent.invoke({"messages": [("user", "email hr@brightline.example")]}, cfg)
+out = agent.invoke({"messages": [("user", "email hr@createhq.example")]}, cfg)
 action = out["__interrupt__"][0].value["action_requests"][0]
 print("paused, waiting for a human:", action["name"], action["args"]["to"])
 

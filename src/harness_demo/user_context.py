@@ -11,12 +11,12 @@ class UserContext:
     user_id: str = "mayank"
     name: str = "Mayank"
     role: str = "employee"           # "employee" or "hr"
-    email: str = "mayank@brightline.example"
+    email: str = "mayank@createhq.example"
 
 
 DEMO_USERS = {
     "mayank": UserContext(),
-    "alex": UserContext("alex", "Alex", "hr", "alex@brightline.example"),
+    "alex": UserContext("alex", "Alex", "hr", "alex@createhq.example"),
 }
 
 

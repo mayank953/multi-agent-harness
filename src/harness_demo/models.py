@@ -116,7 +116,7 @@ def _args(name: str, question: str) -> dict[str, Any]:
     if name == "send_email":
         to = re.search(r"[\w.+-]+@[\w.-]+", question)
         return {"to": to.group(0).rstrip(".") if to else
-                "team@brightline.example",
+                "team@createhq.example",
                 "subject": "Note from the assistant", "body": question[:300]}
     if name == "remember":
         return {"fact": re.sub(r"(?i).*?(remember( that)?|note that)\s*", "",

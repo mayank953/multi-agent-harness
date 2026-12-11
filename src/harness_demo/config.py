@@ -24,7 +24,7 @@ class Settings:
     backup_model: str = ""         # used by ModelFallbackMiddleware
     judge_model: str = ""          # LLM-as-judge in evals ("" = model)
     tavily_api_key: str = ""       # real web search when set
-    company_domain: str = "@brightline.example"
+    company_domain: str = "@createhq.example"
     max_model_calls: int = 8       # per run (ModelCallLimitMiddleware)
     max_tool_calls: int = 6        # per run (ToolCallLimitMiddleware)
     summarize_after: int = 30      # messages (SummarizationMiddleware)
@@ -39,7 +39,7 @@ class Settings:
             backup_model=os.getenv("BACKUP_MODEL", ""),
             judge_model=os.getenv("JUDGE_MODEL", ""),
             tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
-            company_domain=os.getenv("COMPANY_DOMAIN", "@brightline.example"),
+            company_domain=os.getenv("COMPANY_DOMAIN", "@createhq.example"),
             max_model_calls=_int("MAX_MODEL_CALLS", 8),
             max_tool_calls=_int("MAX_TOOL_CALLS", 6),
             summarize_after=_int("SUMMARIZE_AFTER", 30),

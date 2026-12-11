@@ -1,4 +1,4 @@
-"""Mini ChatGPT for Brightline employees: the Streamlit front end.
+"""Mini ChatGPT for CreateHQ employees: the Streamlit front end.
 
 One chat screen, six stages (sidebar). Each stage adds one layer of the
 harness. Run:  uv run streamlit run app.py
@@ -16,7 +16,7 @@ from harness_demo.models import describe, get_model
 from harness_demo.tools import OUTBOX
 from harness_demo.user_context import DEMO_USERS
 
-st.set_page_config(page_title="Mini ChatGPT · Brightline", page_icon="💬")
+st.set_page_config(page_title="Mini ChatGPT · CreateHQ", page_icon="💬")
 S = st.session_state
 
 

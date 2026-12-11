@@ -1,6 +1,6 @@
-# Product FAQ: Brightline Notes
+# Product FAQ: CreateHQ Notes
 
-## What is Brightline Notes?
+## What is CreateHQ Notes?
 A note-taking app for teams with shared workspaces and AI summaries.
 
 ## Pricing

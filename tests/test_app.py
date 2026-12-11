@@ -30,7 +30,7 @@ def test_v1_answers_from_the_docs():
 
 def test_v3_approve_and_edit_flow():
     at = start("v3 · Human approval for risky actions")
-    at.chat_input[0].set_value("send an email to hr@brightline.example").run()
+    at.chat_input[0].set_value("send an email to hr@createhq.example").run()
     labels = [b.label for b in at.button]
     assert "✅ Approve" in labels and "✏️ Send edited" in labels
     next(b for b in at.button if b.label == "✅ Approve").click().run()

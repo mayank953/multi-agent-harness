@@ -92,19 +92,19 @@ def test_v2_short_term_memory_per_thread(mayank):
 # ---------------------------------------------------------------- v3 approval
 def test_v3_waits_for_a_human_then_sends(mayank):
     agent = stages.build_v3()
-    out = ask(agent, "send an email to hr@brightline.example", "a", mayank)
+    out = ask(agent, "send an email to hr@createhq.example", "a", mayank)
     assert out["__interrupt__"] and not OUTBOX
     agent.invoke(Command(resume={"decisions": [{"type": "approve"}]}),
                  cfg("a"), context=mayank)
-    assert OUTBOX[-1]["to"] == "hr@brightline.example"
+    assert OUTBOX[-1]["to"] == "hr@createhq.example"
     assert OUTBOX[-1]["from"] == mayank.email  # sender from context
 
 
 def test_v3_human_can_edit_before_sending(mayank):
     agent = stages.build_v3()
-    ask(agent, "send an email to hr@brightline.example", "b", mayank)
+    ask(agent, "send an email to hr@createhq.example", "b", mayank)
     edited = {"type": "edit", "edited_action": {"name": "send_email", "args": {
-        "to": "hr@brightline.example", "subject": "Hi", "body": "Edited"}}}
+        "to": "hr@createhq.example", "subject": "Hi", "body": "Edited"}}}
     agent.invoke(Command(resume={"decisions": [edited]}), cfg("b"),
                  context=mayank)
     assert OUTBOX[-1]["body"] == "Edited"
@@ -112,7 +112,7 @@ def test_v3_human_can_edit_before_sending(mayank):
 
 def test_v3_reject_sends_nothing(mayank):
     agent = stages.build_v3()
-    ask(agent, "send an email to hr@brightline.example", "c", mayank)
+    ask(agent, "send an email to hr@createhq.example", "c", mayank)
     agent.invoke(Command(resume={"decisions": [{"type": "reject"}]}),
                  cfg("c"), context=mayank)
     assert not OUTBOX

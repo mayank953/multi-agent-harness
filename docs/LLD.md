@@ -43,7 +43,7 @@ Design rules:
 @dataclass(frozen=True)
 class Settings:                 # config.py
     model: str = "fake"; backup_model: str = ""; judge_model: str = ""
-    tavily_api_key: str = ""; company_domain: str = "@brightline.example"
+    tavily_api_key: str = ""; company_domain: str = "@createhq.example"
     max_model_calls: int = 8; max_tool_calls: int = 6
     summarize_after: int = 30; keep_messages: int = 10
     db_path: str; docs_dir: Path
@@ -52,7 +52,7 @@ class Settings:                 # config.py
 class UserContext:              # user_context.py
     user_id: str = "mayank"; name: str = "Mayank"
     role: str = "employee"      # or "hr"
-    email: str = "mayank@brightline.example"
+    email: str = "mayank@createhq.example"
 
 class Verdict(BaseModel):       # evals.py: structured output of the judge
     passed: bool

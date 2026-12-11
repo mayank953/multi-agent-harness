@@ -1,4 +1,4 @@
-# Expense policy (Brightline Software)
+# Expense policy (CreateHQ Software)
 
 ## Travel
 Book economy class for flights under 6 hours; premium economy above 6 hours.

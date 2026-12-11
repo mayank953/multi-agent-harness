@@ -1,4 +1,4 @@
-# Leave policy (Brightline Software)
+# Leave policy (CreateHQ Software)
 
 ## Annual leave
 Full-time employees get 24 days of paid annual leave per calendar year.

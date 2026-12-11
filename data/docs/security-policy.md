@@ -1,4 +1,4 @@
-# Security policy (Brightline Software)
+# Security policy (CreateHQ Software)
 
 ## Passwords and access
 Use the company password manager. Turn on two-factor authentication everywhere.
@@ -8,4 +8,4 @@ Never paste customer data or card numbers into external AI tools.
 Customer data stays in the EU region.
 
 ## Email
-Only send company documents to @brightline.example addresses unless legal approves.
+Only send company documents to @createhq.example addresses unless legal approves.

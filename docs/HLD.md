@@ -1,4 +1,4 @@
-# High-Level Design: Brightline Mini ChatGPT (multi-agent)
+# High-Level Design: CreateHQ Mini ChatGPT (multi-agent)
 
 This document describes **what the system is made of and why**, using a normal system design flow: requirements → numbers → architecture → request flow → deep dives → trade-offs.
 
@@ -8,7 +8,7 @@ For classes, functions and data shapes, see [LLD.md](LLD.md). For a guided tour 
 
 ## 1. Problem and requirements
 
-Brightline employees want one chat assistant that can answer questions about **company policy**, **colleagues**, **recent news** and **numbers**, and can **act** (send an email) safely.
+CreateHQ employees want one chat assistant that can answer questions about **company policy**, **colleagues**, **recent news** and **numbers**, and can **act** (send an email) safely.
 
 ### Functional
 - Chat in threads; reopen a thread and continue it.

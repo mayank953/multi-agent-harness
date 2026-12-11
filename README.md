@@ -2,7 +2,7 @@
 
 A complete, working **multi-agent assistant** built with **LangChain v1** (`create_agent` + middleware), **LangGraph** persistence, **MCP** and **Streamlit**. It starts as a one-call Mini ChatGPT and grows, one stage at a time, into a reliable multi-agent system.
 
-The example company is **Brightline Software** (fictional). Its employees ask the assistant about company policy, colleagues, the news and maths, and ask it to send emails.
+The example company is **CreateHQ Software** (fictional). Its employees ask the assistant about company policy, colleagues, the news and maths, and ask it to send emails.
 
 > **Agent = Model + Harness.** The model is the chip; the harness is everything around it: the loop, instructions, tools, context and memory, rules and checks, state and observability. This repo builds every one of those layers in code.
 
@@ -86,7 +86,7 @@ uv run python servers/directory_server.py     # the MCP server on its own (stdio
 | "Any AI news this week?" | The **web specialist** searches the web (Tavily when `TAVILY_API_KEY` is set). |
 | "How much is 24 * 3 + 5?" | A safe **calculator** tool, never a guessed number. |
 | "Remember that I prefer short answers" | Saved to **long-term memory** (a store) and injected into future prompts. |
-| "Email the leave policy to hr@brightline.example" | The run **pauses for human approval**. You can approve, edit the email or reject it. Outside domains are **blocked by a hook**, even if approved. |
+| "Email the leave policy to hr@createhq.example" | The run **pauses for human approval**. You can approve, edit the email or reject it. Outside domains are **blocked by a hook**, even if approved. |
 | A message containing a card number | **Redacted** before the model sees it. |
 
 Every step streams into the UI. In v5, chats and memories survive a restart, and the sidebar shows a **trace** of every model and tool call.
@@ -261,7 +261,7 @@ Everything is read once in `config.py`. See [.env.example](.env.example).
 | `BACKUP_MODEL` | – | Enables `ModelFallbackMiddleware` |
 | `JUDGE_MODEL` | `MODEL` | The evals' LLM judge |
 | `TAVILY_API_KEY` | – | Real web search |
-| `COMPANY_DOMAIN` | `@brightline.example` | Emails allowed only to this domain |
+| `COMPANY_DOMAIN` | `@createhq.example` | Emails allowed only to this domain |
 | `MAX_MODEL_CALLS` / `MAX_TOOL_CALLS` | 8 / 6 | Per-run limits |
 | `SUMMARIZE_AFTER` / `KEEP_MESSAGES` | 30 / 10 | Summarization trigger and messages kept |
 | `DB_PATH` | `data/state.sqlite` | v5 durable chats (memory sits next to it) |

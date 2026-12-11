@@ -42,7 +42,7 @@ def _chunks(docs_dir):
 
 @tool
 def search_docs(query: str, runtime: ToolRuntime[UserContext]) -> str:
-    """Search Brightline's internal docs (leave, expenses, security,
+    """Search CreateHQ's internal docs (leave, expenses, security,
     product FAQ, HR). Use for any question about company policy."""
     role = current(runtime).role
     words = set(re.findall(r"[a-z]{3,}", query.lower())) - STOPWORDS

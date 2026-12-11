@@ -18,7 +18,7 @@ Every step works with `MODEL=fake` (no key). With a real mini model the answers 
 
 **Try:** "How many days of annual leave do I get?"
 
-**You'll see:** a guess. The model has never seen Brightline's handbook.
+**You'll see:** a guess. The model has never seen CreateHQ's handbook.
 
 **What's missing:** tools, memory, rules and checks. That missing part is the *harness*.
 
@@ -90,7 +90,7 @@ HumanInTheLoopMiddleware(interrupt_on={"send_email": {
     "allowed_decisions": ["approve", "edit", "reject"]}})
 ```
 
-**Try:** "Send an email to hr@brightline.example about my leave."
+**Try:** "Send an email to hr@createhq.example about my leave."
 
 **You'll see:**
 1. The run **pauses**, and the app shows the exact call with **Approve / Send edited / Reject**.

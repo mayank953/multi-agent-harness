@@ -412,7 +412,7 @@ flowchart LR
     PA --> WR --> CL
   end
   subgraph SRVPROC["MCP server process · servers/directory_server.py"]
-    FM["FastMCP 'brightline-directory'"]
+    FM["FastMCP 'createhq-directory'"]
     F1["find_colleague(name)"]
     F2["team_members(team)"]
     FM --> F1 & F2

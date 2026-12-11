@@ -1,16 +1,16 @@
-"""A small MCP server: Brightline's people directory.
+"""A small MCP server: CreateHQ's people directory.
 
 Any MCP client (Claude Code, Claude Desktop, our agents) can use it.
 Run on its own:  uv run python servers/directory_server.py   (stdio)
 """
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("brightline-directory", log_level="WARNING")
+mcp = FastMCP("createhq-directory", log_level="WARNING")
 
 PEOPLE = {
-    "alex": {"name": "Alex", "team": "HR", "email": "alex@brightline.example"},
-    "sam": {"name": "Sam", "team": "Platform", "email": "sam@brightline.example"},
-    "lee": {"name": "Lee", "team": "Security", "email": "lee@brightline.example"},
+    "alex": {"name": "Alex", "team": "HR", "email": "alex@createhq.example"},
+    "sam": {"name": "Sam", "team": "Platform", "email": "sam@createhq.example"},
+    "lee": {"name": "Lee", "team": "Security", "email": "lee@createhq.example"},
 }
 
 
