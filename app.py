@@ -1,32 +1,56 @@
 """Mini ChatGPT for CreateHQ employees.  Run:  uv run streamlit run app.py
 
-Branch 01: one screen, one model, the answer streams in word by word.
+Branch 02: an agent with tools. You see each step it takes.
 """
 from __future__ import annotations
 
 import streamlit as st
 
-from harness_demo.chat import stream_reply
+from harness_demo.agent import build_agent
 from harness_demo.models import describe, get_model
+from harness_demo.run import stream_run
+from harness_demo.user_context import DEMO_USERS
 
 st.set_page_config(page_title="Mini ChatGPT · CreateHQ", page_icon="💬")
 S = st.session_state
 S.setdefault("messages", [])                 # this chat's history
 
-model = get_model()
-st.sidebar.caption(f"Model: {describe(model)}")
+if "agent" not in S:
+    S.agent = build_agent()
+user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
+st.sidebar.caption(f"Model: {describe(get_model())}")
 if st.sidebar.button("➕ New chat", use_container_width=True):
     S.messages = []
 
 st.title("💬 Mini ChatGPT")
-st.caption("Branch 01 · one model call per turn")
+st.caption(f"Branch 02 · agent + tools · signed in as {user.name} ({user.role})")
 
-for m in S.messages:                         # show the chat so far
-    st.chat_message(m["role"]).markdown(m["content"])
 
-if prompt := st.chat_input("Ask anything…"):
+def show(m):
+    with st.chat_message(m["role"]):
+        st.markdown(m["content"])
+        for step in m.get("steps", []):
+            st.caption(step)
+
+
+for m in S.messages:
+    show(m)
+
+if prompt := st.chat_input("Ask about leave, expenses, maths…"):
     S.messages.append({"role": "user", "content": prompt})
-    st.chat_message("user").markdown(prompt)
+    show(S.messages[-1])
+    history = [(m["role"], m["content"]) for m in S.messages]
+    steps, answer = [], ""
     with st.chat_message("assistant"):
-        answer = st.write_stream(stream_reply(model, S.messages))
-    S.messages.append({"role": "assistant", "content": answer})
+        status, box = st.status("Working…", expanded=True), st.empty()
+        for ev in stream_run(S.agent, {"messages": history}, context=user):
+            if ev.kind == "step":
+                steps.append(ev.text)
+                status.write(ev.text)
+            elif ev.kind == "token":
+                answer += ev.text
+                box.markdown(answer + "▌")
+        status.update(label=f"Done · {len(steps)} steps", state="complete",
+                      expanded=False)
+        box.markdown(answer)
+    S.messages.append({"role": "assistant", "content": answer, "steps": steps})

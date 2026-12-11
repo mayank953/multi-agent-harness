@@ -11,10 +11,17 @@ def start() -> AppTest:
 
 
 def answers(at) -> str:
-    return " ".join(m.markdown[0].value for m in at.chat_message if m.markdown)
+    return " ".join(md.value for m in at.chat_message for md in m.markdown)
 
 
 def test_chat_replies():
     at = start()
     at.chat_input[0].set_value("hello").run()
     assert not at.exception and "hello" in answers(at)
+
+
+def test_agent_answers_from_docs_and_shows_steps():
+    at = start()
+    at.chat_input[0].set_value("How many days of annual leave?").run()
+    assert not at.exception and "24 days" in answers(at)
+    assert "search_docs" in answers(at)              # the step is shown

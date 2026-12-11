@@ -1,14 +1,27 @@
 """A test double for the model: no key, no cost, predictable.
 
 Real runs use a real provider (see models.py). The fake model lets the app,
-the tests and rehearsals run offline. It is deliberately simple; later
-branches teach it a few more tricks so every feature can be demoed offline.
+the tests and rehearsals run offline. It picks a tool by keywords, then
+answers from the tool's result, so the whole agent loop can be demoed.
 """
 from __future__ import annotations
 
+import re
+import uuid
+from typing import Any
+
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
+from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
+
+# Which tool the fake model picks, by keywords in the user's message.
+# The first rule whose tool is bound and whose pattern matches wins.
+POLICY = (r"leave|holiday|expense|hotel|policy|security|pricing|handbook|"
+          r"our |sick|parental|export|salary|band")
+RULES = [
+    ("calculator", r"\d+\s*[-+*/]\s*\d+|calculate|how much is"),
+    ("search_docs", POLICY),
+]
 
 
 def text_of(m: BaseMessage) -> str:
@@ -18,15 +31,52 @@ def text_of(m: BaseMessage) -> str:
     return " ".join(p.get("text", "") for p in c if isinstance(p, dict))
 
 
+def call_id() -> str:
+    return "call_" + uuid.uuid4().hex[:8]
+
+
 class FakeModel(BaseChatModel):
-    """Echoes the last question, so you can see the plumbing work."""
+    """Calls one bound tool when a rule matches, then answers from the
+    tool result ("Here is what I found: …"); otherwise echoes."""
+
+    tool_names: list[str] = []
+    disable_streaming: bool = True  # tool calls must not be lost in streams
 
     @property
     def _llm_type(self) -> str:
         return "fake"
 
+    def bind_tools(self, tools, **kwargs):
+        names = [t["name"] if isinstance(t, dict)
+                 else getattr(t, "name", "") or getattr(t, "__name__", "")
+                 for t in tools]
+        return self.model_copy(update={"tool_names": names})
+
     def _generate(self, messages, stop=None, run_manager=None, **kw):
+        last = messages[-1]
+        if isinstance(last, ToolMessage):
+            msg = AIMessage(content=f"Here is what I found: {text_of(last)[:600]}")
+            return ChatResult(generations=[ChatGeneration(message=msg)])
         question = next((text_of(m) for m in reversed(messages)
                          if m.type == "human"), "")
-        msg = AIMessage(content=f"(fake model) You asked: {question[:200]}")
+        call = self._pick_tool(question)
+        msg = (AIMessage(content="", tool_calls=[call]) if call else
+               AIMessage(content=f"(fake model) You asked: {question[:200]}"))
         return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    def _pick_tool(self, question: str) -> dict[str, Any] | None:
+        q = question.lower()
+        for name, pattern in RULES:
+            if name in self.tool_names and re.search(pattern, q):
+                return {"name": name, "args": tool_args(name, question),
+                        "id": call_id()}
+        return None
+
+
+def tool_args(name: str, question: str) -> dict[str, Any]:
+    if name == "calculator":
+        m = re.search(r"[\d.]+\s*[-+*/]\s*[\d.()+\-*/\s]+", question)
+        return {"expression": (m.group(0) if m else "1+1").strip()}
+    if name == "search_docs":
+        return {"query": question[:200]}
+    return {"question": question[:300]}

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import pathlib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -20,6 +20,7 @@ class Settings:
     """Every knob of the system. Defaults run fully offline (fake model)."""
 
     model: str = "fake"            # provider:model, e.g. anthropic:claude-haiku-5-5
+    docs_dir: pathlib.Path = field(default=ROOT / "data" / "docs")
 
     @classmethod
     def from_env(cls) -> Settings:

@@ -9,6 +9,8 @@ import pytest
 ROOT = pathlib.Path(__file__).parents[1]
 EXPECT = {
     "01_chatbot.py": "bot:",
+    "02_tool_by_hand.py": "answer: Here is what I found: 77",
+    "03_agent_loop.py": "tool: [leave-policy.md",
 }
 
 
