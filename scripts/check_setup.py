@@ -36,6 +36,9 @@ def check_model() -> None:
     if key and not os.getenv(key):
         line(FAIL, f"Model {cfg.model}", f"{key} is empty in .env")
         return
+    if provider in PROVIDERS and key is None:
+        line(OK, f"{provider} key", "none needed: uses AWS credentials "
+             "(IAM role, or your AWS profile / AWS_REGION locally)")
     try:
         model = get_model()
         answer = model.invoke("Reply with the single word: ready").content

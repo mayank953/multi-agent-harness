@@ -52,6 +52,7 @@ Moving to the next branch: `git checkout 02-agent-and-tools && uv sync`.
 | Anthropic | `MODEL=anthropic:claude-haiku-5-5` + `ANTHROPIC_API_KEY` | console.anthropic.com |
 | OpenAI | `MODEL=openai:<model id>` + `OPENAI_API_KEY` | platform.openai.com |
 | OpenRouter (one key, many models) | `MODEL=openrouter:<provider>/<model id>` + `OPENROUTER_API_KEY` | openrouter.ai |
+| Amazon Bedrock (branch 10) | `MODEL=bedrock_converse:<model id>` + AWS credentials, `uv sync --extra aws` | AWS console → Bedrock → model access |
 
 Copy model ids exactly from the provider's model list.
 

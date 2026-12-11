@@ -24,6 +24,13 @@ postgres = [
     "langgraph-checkpoint-postgres>=2.0",
     "psycopg[binary,pool]>=3.2",
 ]
+aws = [
+    "langchain-aws>=1.0",
+    "boto3>=1.35",
+]
+redis = [
+    "redis>=5",
+]
 
 [dependency-groups]
 dev = [
