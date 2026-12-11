@@ -1,0 +1,50 @@
+"""Check your setup before the workshop:  uv run python scripts/check_setup.py
+
+Prints what is configured and tries each connection. Never prints keys.
+"""
+from __future__ import annotations
+
+import os
+import sys
+
+from harness_demo.config import ROOT, settings
+from harness_demo.models import PROVIDERS, describe, get_model
+
+OK, WARN, FAIL = "✅", "⚠️ ", "❌"
+
+
+def line(mark: str, what: str, detail: str = "") -> None:
+    print(f"{mark} {what}" + (f"  ·  {detail}" if detail else ""))
+
+
+def check_python() -> None:
+    v = sys.version_info
+    line(OK if v >= (3, 11) else FAIL, "Python", f"{v.major}.{v.minor}")
+
+
+def check_env_file() -> None:
+    found = (ROOT / ".env").exists()
+    line(OK if found else WARN, ".env file",
+         "found" if found else "missing: cp .env.example .env")
+
+
+def check_model() -> None:
+    cfg = settings()
+    provider = cfg.model.split(":", 1)[0]
+    key = PROVIDERS.get(provider)
+    if key and not os.getenv(key):
+        line(FAIL, f"Model {cfg.model}", f"{key} is empty in .env")
+        return
+    try:
+        model = get_model()
+        answer = model.invoke("Reply with the single word: ready").content
+        line(OK, f"Model {describe(model)}", str(answer)[:60])
+    except Exception as e:  # noqa: BLE001 - report any provider error
+        line(FAIL, f"Model {cfg.model}", f"{type(e).__name__}: {str(e)[:120]}")
+
+
+CHECKS = [check_python, check_env_file, check_model]
+
+if __name__ == "__main__":
+    for check in CHECKS:
+        check()

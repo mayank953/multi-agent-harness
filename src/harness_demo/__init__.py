@@ -1,2 +1,4 @@
-"""CreateHQ Mini ChatGPT: a multi-agent assistant built as an agent harness,
-layer by layer (see docs/HLD.md and docs/LLD.md)."""
+"""CreateHQ Assistant: a Mini ChatGPT grown into a multi-agent harness.
+
+Each git branch adds one layer. See README.md for the branch map.
+"""

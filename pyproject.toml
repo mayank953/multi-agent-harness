@@ -1,18 +1,16 @@
 [project]
 name = "multi-agent-harness"
 version = "0.1.0"
-description = "Mini ChatGPT grown into a reliable multi-agent system: an agent harness built layer by layer with LangChain, LangGraph and MCP"
+description = "Mini ChatGPT grown, branch by branch, into a reliable multi-agent system with LangChain, LangGraph and MCP"
 requires-python = ">=3.11"
 dependencies = [
     "langchain>=1.5.2,<1.6",
     "langgraph>=1.2.24,<1.3",
-    "langgraph-checkpoint-sqlite>=3.1",
     "langchain-anthropic>=1.0",
     "langchain-openai>=1.0",
+    "langchain-openrouter>=0.3",
+    "python-dotenv>=1.0",
     "streamlit>=1.50",
-    "httpx>=0.27",
-    "langchain-mcp-adapters>=0.3.2",
-    "mcp>=1.30.0",
 ]
 
 [dependency-groups]
