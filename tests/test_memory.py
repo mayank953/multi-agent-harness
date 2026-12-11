@@ -57,3 +57,9 @@ def test_chats_and_memories_survive_a_restart():
     agent = build_agent(checkpointer=again.checkpointer, store=again.store)
     assert agent.get_state(thread("A")).values["messages"]
     assert "Platform" in say(agent, "Which team am I on?", "B")
+
+
+def test_card_numbers_never_reach_memory():
+    agent = build_agent()
+    say(agent, "My card is 4111 1111 1111 1111", "A")
+    assert all("4111" not in f["fact"] for f in facts(agent.store, "mayank"))
