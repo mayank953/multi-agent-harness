@@ -3,21 +3,23 @@ from harness_demo.agent import build_agent
 from harness_demo.config import Settings
 from harness_demo.middleware import harness, is_private_url
 from harness_demo.models import get_model
+from harness_demo.run import thread
 from harness_demo.user_context import DEMO_USERS
 
 MAYANK = DEMO_USERS["mayank"]
 
 
 def ask(text):
-    return build_agent().invoke({"messages": [("user", text)]}, context=MAYANK)
+    return build_agent().invoke({"messages": [("user", text)]}, thread(),
+                               context=MAYANK)
 
 
 def test_harness_has_every_layer_in_order():
     names = [type(m).__name__ for m in harness(get_model(), "p", Settings())]
-    assert names[1:] == [
+    assert names[2:] == [
         "PIIMiddleware", "ModelCallLimitMiddleware", "ToolCallLimitMiddleware",
         "ModelRetryMiddleware", "ToolRetryMiddleware", "ToolErrorMiddleware",
-        names[7], "ContextEditingMiddleware", "SummarizationMiddleware"]
+        names[8], "ContextEditingMiddleware", "SummarizationMiddleware"]
 
 
 def test_optional_layers_only_when_configured():

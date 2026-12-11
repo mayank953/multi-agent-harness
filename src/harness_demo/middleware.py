@@ -30,18 +30,28 @@ from langchain.agents.middleware import (
 from langchain.messages import ToolMessage
 
 from .config import Settings, settings
+from .memory import make_memory_writer, relevant
 from .models import get_model
 from .user_context import current
 
 log = logging.getLogger(__name__)
 
 
-def make_profile(base_prompt: str):
-    """Dynamic prompt: the profile + who is asking, built for every call."""
+def make_profile(base_prompt: str, k: int = 5):
+    """Dynamic prompt, built for every call: the profile, who is asking, and
+    the facts from earlier chats most relevant to this question."""
     @dynamic_prompt
     def profile(request) -> str:
         user = current(request.runtime)
-        return f"{base_prompt}\nYou are helping {user.name} ({user.role})."
+        prompt = f"{base_prompt}\nYou are helping {user.name} ({user.role})."
+        store = request.runtime.store
+        question = next((str(m.content) for m in reversed(request.messages)
+                         if m.type == "human"), "")
+        known = relevant(store, user.user_id, question, k) if store else []
+        if known:
+            prompt += (f"\nWhat you know about {user.name} from earlier chats: "
+                       + "; ".join(known))
+        return prompt
     return profile
 
 
@@ -76,7 +86,9 @@ def harness(model, base_prompt: str, cfg: Settings | None = None):
     """The harness around one agent: each line is one layer."""
     cfg = cfg or settings()
     layers = [
-        make_profile(base_prompt),                          # context
+        make_profile(base_prompt, cfg.memory_k),            # context + memory
+        make_memory_writer(get_model(cfg.memory_model or None)
+                           if cfg.memory_model else model),  # write memory
         PIIMiddleware("credit_card", strategy="redact"),    # guardrail
         ModelCallLimitMiddleware(run_limit=cfg.max_model_calls),
         ToolCallLimitMiddleware(run_limit=cfg.max_tool_calls),

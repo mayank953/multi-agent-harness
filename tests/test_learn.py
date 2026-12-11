@@ -12,6 +12,7 @@ EXPECT = {
     "02_tool_by_hand.py": "answer: Here is what I found: 77",
     "03_agent_loop.py": "tool: [leave-policy.md",
     "04_middleware.py": "← result: 144",
+    "05_memory.py": "chat B, turn 1: 2 messages",
     "08_mcp.py": "Lee · Security",
 }
 

@@ -33,6 +33,9 @@ class Settings:
     max_tool_calls: int = 6        # per run (ToolCallLimitMiddleware)
     summarize_after: int = 30      # messages (SummarizationMiddleware)
     keep_messages: int = 10
+    db_path: str = str(ROOT / "data" / "state.sqlite")   # chats (+ -memory)
+    memory_model: str = ""         # extracts facts ("" = MODEL)
+    memory_k: int = 5              # facts put into each prompt
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -47,6 +50,9 @@ class Settings:
             max_tool_calls=_int("MAX_TOOL_CALLS", 6),
             summarize_after=_int("SUMMARIZE_AFTER", 30),
             keep_messages=_int("KEEP_MESSAGES", 10),
+            db_path=os.getenv("DB_PATH", str(ROOT / "data" / "state.sqlite")),
+            memory_model=os.getenv("MEMORY_MODEL", ""),
+            memory_k=_int("MEMORY_K", 5),
         )
 
 

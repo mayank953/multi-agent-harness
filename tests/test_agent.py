@@ -1,6 +1,6 @@
 """The agent loop, the tools and who-is-asking (fake model, offline)."""
 from harness_demo.agent import build_agent
-from harness_demo.run import final_answer
+from harness_demo.run import final_answer, thread
 from harness_demo.tools import calculator
 from harness_demo.user_context import DEMO_USERS
 
@@ -29,5 +29,5 @@ def test_hr_only_docs_are_filtered_before_ranking():
 
 def test_small_talk_uses_no_tool():
     out = build_agent().invoke({"messages": [("user", "Hi there!")]},
-                               context=MAYANK)
+                               thread(), context=MAYANK)
     assert not any(m.type == "tool" for m in out["messages"])

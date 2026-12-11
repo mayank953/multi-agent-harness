@@ -21,6 +21,9 @@ POLICY = (r"leave|holiday|expense|hotel|policy|security|pricing|handbook|"
 PEOPLE = r"who is|colleague|contact|team members|which team|in the .* team"
 NEWS = r"news|latest|today|web|online|this week|released"
 RULES = [
+    ("forget", r"\bforget\b"),
+    ("remember", r"\bremember\b|note that"),
+    ("recall", r"what do you (know|remember) about me|\brecall\b"),
     ("calculator", r"\d+\s*[-+*/]\s*\d+|calculate|how much is"),
     ("find_colleague", PEOPLE),
     ("search_docs", POLICY),
@@ -65,10 +68,28 @@ class FakeModel(BaseChatModel):
             return ChatResult(generations=[ChatGeneration(message=msg)])
         question = next((text_of(m) for m in reversed(messages)
                          if m.type == "human"), "")
+        if "MemoryUpdate" in self.tool_names:          # memory extraction
+            return _result(AIMessage(content="", tool_calls=[{
+                "name": "MemoryUpdate", "id": call_id(),
+                "args": {"facts": fake_facts(question)}}]))
+        known = self._from_memory(messages, question)
+        if known:
+            return _result(AIMessage(content=known))
         call = self._pick_tool(question)
         msg = (AIMessage(content="", tool_calls=[call]) if call else
                AIMessage(content=f"(fake model) You asked: {question[:200]}"))
         return ChatResult(generations=[ChatGeneration(message=msg)])
+
+    def _from_memory(self, messages, question: str) -> str | None:
+        """Answer a question about the user from facts in the prompt."""
+        system = " ".join(text_of(m) for m in messages if m.type == "system")
+        m = re.search(r"from earlier chats: (.*)", system)
+        about_me = re.search(r"\b(am i|my|about me|do you know)\b",
+                             question.lower())
+        if m and about_me and not re.search(r"\b(remember|forget)\b",
+                                             question.lower()):
+            return f"From what I remember: {m.group(1)}"
+        return None
 
     def _pick_tool(self, question: str) -> dict[str, Any] | None:
         q = question.lower()
@@ -77,6 +98,19 @@ class FakeModel(BaseChatModel):
                 return {"name": name, "args": tool_args(name, question),
                         "id": call_id()}
         return None
+
+
+def _result(msg: AIMessage) -> ChatResult:
+    return ChatResult(generations=[ChatGeneration(message=msg)])
+
+
+def fake_facts(message: str) -> list[str]:
+    """What a real model would extract: first-person statements."""
+    text = re.search(r"User's message: (.*)", message, re.S)
+    text = (text.group(1) if text else message).strip()
+    parts = re.split(r"[.!;]\s+|\s+and\s+(?=i\b)", text, flags=re.I)
+    return [p.strip().rstrip(".") for p in parts
+            if re.match(r"(?i)(i|i'm|my)\b", p.strip()) and "?" not in p]
 
 
 def tool_args(name: str, question: str) -> dict[str, Any]:
@@ -90,6 +124,14 @@ def tool_args(name: str, question: str) -> dict[str, Any]:
                       re.I)
         return {"name": next((g for g in (m.groups() if m else ()) if g),
                              "Sam")}
+    if name == "remember":
+        return {"fact": re.sub(r"(?i).*?(remember( that)?|note that)\s*", "",
+                               question, count=1)[:200] or question}
+    if name == "recall":
+        return {}
+    if name == "forget":
+        return {"about": re.sub(r"(?i).*?forget( that| about)?\s*", "",
+                                question, count=1).strip(" ?.")[:80]}
     if name == "get_current_time":
         return {"timezone": "Asia/Kolkata"}
     if name == "fetch":

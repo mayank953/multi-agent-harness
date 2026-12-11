@@ -5,6 +5,7 @@ agent did.
 """
 from __future__ import annotations
 
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
 
@@ -16,6 +17,11 @@ class Event:
     kind: str          # "step" | "token" | "interrupt"
     text: str = ""
     data: object = None
+
+
+def thread(thread_id: str | None = None) -> dict:
+    """The run config: which chat (thread) this message belongs to."""
+    return {"configurable": {"thread_id": thread_id or uuid.uuid4().hex}}
 
 
 def step_line(m) -> str | None:
@@ -48,5 +54,5 @@ def stream_run(agent, payload, *, context, config=None) -> Iterator[Event]:
 
 def final_answer(agent, payload, *, context, config=None) -> str:
     """Run to the end and return the last message (tests, scripts)."""
-    out = agent.invoke(payload, config, context=context)
+    out = agent.invoke(payload, config or thread(), context=context)
     return out["messages"][-1].content

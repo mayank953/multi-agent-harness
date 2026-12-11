@@ -25,3 +25,11 @@ def test_agent_answers_from_docs_and_shows_steps():
     at.chat_input[0].set_value("How many days of annual leave?").run()
     assert not at.exception and "24 days" in answers(at)
     assert "search_docs" in answers(at)              # the step is shown
+
+
+def test_memory_crosses_chats_in_the_app():
+    at = start()
+    at.chat_input[0].set_value("I work on the Platform team").run()
+    next(b for b in at.sidebar.button if "New chat" in b.label).click().run()
+    at.chat_input[0].set_value("Which team am I on?").run()
+    assert not at.exception and "Platform team" in answers(at)
