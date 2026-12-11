@@ -44,8 +44,8 @@ LEAK_QUESTION = Noul(
                           false="It is safe to show this user."))
 
 REFUSE = "I can't help with that request. If you think this is a mistake, contact IT."
-ESCALATE = ("This sounds like something a person should handle. I've noted it; "
-            "please contact HR at hr@createhq.example. They'll treat it in confidence.")
+ESCALATE = ("This sounds like something a person should handle. Please contact "
+            "HR at hr@createhq.example; they'll treat it in confidence.")
 WITHHELD = "I can't share that answer. It may contain information you're not allowed to see."
 
 

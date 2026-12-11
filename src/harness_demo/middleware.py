@@ -86,7 +86,7 @@ def guard_tools(request, handler):
     call = request.tool_call
     domain = settings().company_domain
     if call["name"] == "send_email" and not str(
-            call["args"].get("to", "")).endswith(domain):
+            call["args"].get("to", "")).lower().endswith(domain.lower()):
         log.warning("blocked send_email to %s", call["args"].get("to"))
         return ToolMessage(
             content=f"Blocked by policy: emails only to *{domain}.",

@@ -42,3 +42,14 @@ def test_approve_and_edit_flow():
     assert "✅ Approve" in labels and "✏️ Send edited" in labels
     next(b for b in at.button if b.label == "✅ Approve").click().run()
     assert not at.exception and "Email sent" in answers(at)
+
+
+def test_a_paused_approval_survives_a_page_refresh():
+    at = start()
+    at.chat_input[0].set_value("send an email to hr@createhq.example").run()
+    fresh = start()                          # a new page, same chat
+    fresh.session_state["thread"] = at.session_state["thread"]
+    fresh.session_state["user"] = "mayank"
+    fresh.run()
+    at = fresh
+    assert any(b.label == "✅ Approve" for b in at.button)
