@@ -41,6 +41,7 @@ class Settings:
     guard_threshold: float = 0.5   # block / escalate / withhold at or above
     guard_fail_open: bool = False  # classifier down → refuse (False) or allow
     judge_model: str = ""          # LLM-as-judge in evals ("" = MODEL)
+    langfuse_enabled: bool = False # both LANGFUSE keys set (the SDK reads them)
     small_model: str = ""          # ModelRouterMiddleware: both set = routing on
     large_model: str = ""
     # ---- service (branch 09)
@@ -86,6 +87,8 @@ class Settings:
             guard_threshold=float(os.getenv("GUARD_THRESHOLD", "0.5")),
             guard_fail_open=os.getenv("GUARD_FAIL_OPEN", "").lower() == "true",
             judge_model=os.getenv("JUDGE_MODEL", ""),
+            langfuse_enabled=bool(os.getenv("LANGFUSE_PUBLIC_KEY")
+                                  and os.getenv("LANGFUSE_SECRET_KEY")),
             small_model=os.getenv("SMALL_MODEL", ""),
             large_model=os.getenv("LARGE_MODEL", ""),
             app_env=os.getenv("APP_ENV", "dev"),

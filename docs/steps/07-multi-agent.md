@@ -11,7 +11,7 @@ supervisor ── ask_docs_agent   → search_docs            (our tool)
            └─ ask_people_agent → find_colleague, …      (MCP, our server)
 ```
 
-- Each **specialist** is a small `create_agent` with its own prompt, its own tools and a lighter harness.
+- Each **specialist** is a small `create_agent` with its own prompt, its own tools and a lighter harness. The web specialist keeps the SSRF hook and the risky-tool screening for `fetch` and `tavily_extract`, because those tools now live there.
 - `as_tool` wraps a specialist as a tool. Calling it runs the specialist's whole loop, and **only its final answer** comes back (context isolation). It passes the user down, so permissions still apply (Mayank's docs agent can't see HR-only files; Alex's can).
 - The **supervisor** keeps the conversation, the memory, the risky tools (email) and the guardrails, and gets `TodoListMiddleware` to plan multi-part requests.
 - **Model routing** (`ModelRouterMiddleware`, beta): set `SMALL_MODEL` and `LARGE_MODEL`, and the decision model sends each request to one of them. Easy questions stay cheap.
