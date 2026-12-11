@@ -16,7 +16,7 @@ def test_harness_has_every_layer_in_order():
     names = [type(m).__name__ for m in harness(get_model(), "p", Settings())]
     assert names[1:] == [
         "PIIMiddleware", "ModelCallLimitMiddleware", "ToolCallLimitMiddleware",
-        "ModelRetryMiddleware", "ToolRetryMiddleware", "ToolErrorMiddleware",
+        "ModelRetryMiddleware", "ToolErrorMiddleware", "ToolRetryMiddleware",
         names[7], "ContextEditingMiddleware", "SummarizationMiddleware"]
 
 
@@ -38,3 +38,27 @@ def test_tool_errors_become_messages_not_crashes():
 def test_internal_addresses_are_never_fetched():
     assert is_private_url("http://localhost:8080/admin")
     assert is_private_url("http://169.254.169.254/latest/meta-data")
+
+
+def test_a_flaky_tool_is_retried_before_it_becomes_an_error():
+    from langchain.agents import create_agent
+    from langchain.tools import tool
+    calls = []
+
+    @tool
+    def calculator(expression: str) -> str:
+        """Fails once, then works."""
+        calls.append(expression)
+        if len(calls) == 1:
+            raise ConnectionError("blip")
+        return "4"
+
+    agent = create_agent(get_model(), tools=[calculator],
+                         middleware=harness(get_model(), "p", Settings()))
+    out = agent.invoke({"messages": [("user", "calculate 2 + 2")]},
+                       context=MAYANK)
+    assert len(calls) == 2 and "4" in out["messages"][-1].content
+
+
+def test_ipv6_loopback_is_private():
+    assert is_private_url("http://[::1]:8080/")
