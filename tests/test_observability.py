@@ -18,6 +18,7 @@ def test_trace_records_every_model_and_tool_call():
 
 def test_langfuse_is_off_without_keys(monkeypatch):
     monkeypatch.delenv("LANGFUSE_PUBLIC_KEY", raising=False)
+    observability.langfuse_handler.cache_clear()
     cfg = {"configurable": {"thread_id": "t"}}
     assert traced(cfg, user_id="u", thread_id="t") == cfg
 
