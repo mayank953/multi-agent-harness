@@ -1,0 +1,22 @@
+# One image, two processes: the API (default) and the Streamlit screen.
+#   docker build -t createhq-assistant .
+#   docker run -p 8000:8000 --env-file .env createhq-assistant
+FROM python:3.13-slim AS build
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
+WORKDIR /app
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --extra postgres --no-install-project
+COPY . .
+RUN uv sync --frozen --no-dev --extra postgres
+
+FROM python:3.13-slim
+COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
+RUN useradd --create-home app
+WORKDIR /app
+COPY --from=build --chown=app /app /app
+USER app
+ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1 LOG_JSON=true
+EXPOSE 8000 8501
+HEALTHCHECK CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"
+CMD ["uvicorn", "harness_demo.service.api:app", "--host", "0.0.0.0", "--port", "8000"]
