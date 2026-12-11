@@ -172,12 +172,12 @@ flowchart TB
 
 | Store | Technology | Key | Value | Written by | Read by | Retention |
 |---|---|---|---|---|---|---|
-| Chat checkpoints | LangGraph `SqliteSaver` on `DB_PATH` | `thread_id` (uuid hex from the app) | full graph state: messages, to-dos, `model_route`, pending interrupts | the supervisor graph after each step | the graph at run start, `app.py` via `agent.get_state` | forever (no cleanup) |
-| Facts | LangGraph `SqliteStore` on `<stem>-memory.sqlite` | namespace `("memories", user_id)`, key uuid hex | `{"fact", "source": "auto" or "tool", "created"}` | `save_fact` (memory writer, `remember`) | `relevant`, `facts`, `recall`, Memory panel | until `forget` or the panel deletes it |
+| Chat checkpoints | LangGraph `SqliteSaver` on `DB_PATH` | `thread_id` (uuid hex from the app) | full graph state: messages, to-dos, `model_route`, pending interrupts | the supervisor graph after each step | the graph at run start; `app.py` via `agent.get_state` for the history and the approval card | forever (no cleanup) |
+| Facts | LangGraph `SqliteStore` on `<stem>-memory.sqlite` | namespace `("memories", user_id)`, key uuid hex | `{"fact", "source": "auto" or "tool", "created"}`, card numbers replaced by `[REDACTED]` | `save_fact` (memory writer, `remember`) | `relevant`, `facts`, `recall`, Memory panel | until `forget` or the panel deletes it |
 | Chat titles | same `SqliteStore` | namespace `("threads", user_id)`, key `thread_id` | `{"title": first 40 chars of the first message, "updated"}` | `save_thread` from `app.py` | `threads` for the sidebar | forever |
 | Company docs | Markdown files in `data/docs/` | file name, `## ` section | text; `<!-- access: hr -->` marks HR-only files | by hand | `search_docs` | in the repo |
 | Directory | Python dict `PEOPLE` in `servers/directory_server.py` | lower-case first name | name, team, email | by hand | `find_colleague`, `team_members` | in the repo |
-| Outbox | in-memory list `tools.OUTBOX` | none | `{"from", "to", "subject", "body"}` | `send_email` | Outbox panel, tests | process lifetime |
+| Outbox | in-memory list `tools.OUTBOX` | none | `{"from", "to", "subject", "body"}` | `send_email` | Outbox panel (only entries from the signed-in user's address), tests | process lifetime |
 | Trace events | in-memory list `Trace.events` | none | model or tool event dicts | `Trace` middleware | Trace panel (last 20) | process lifetime |
 | Langfuse | external service | trace id, session id, user id | run trees, scores | `CallbackHandler`, `evals.score` | Langfuse UI | per Langfuse settings |
 
@@ -188,10 +188,10 @@ flowchart TB
 | From | To | Interface | Shape |
 |---|---|---|---|
 | UI | run layer | `run.thread(thread_id, user_id, tags)` | returns `{"configurable": {"thread_id": ...}}` plus Langfuse `callbacks` and `metadata` when enabled |
-| UI | run layer | `run.stream_run(agent, payload, *, context, config)` | yields `Event(kind, text, data)` where kind is `step`, `token` or `interrupt` |
+| UI | run layer | `run.stream_run(agent, payload, *, context, config)` | yields `Event(kind, text, data)` where kind is `step`, `token` or `interrupt` (the app uses `step` and `token`; it reads a pause from the checkpointer) |
 | UI | supervisor | payload | `{"messages": [("user", text)]}` for a new message, `Command(resume={"decisions": [decision]})` after approval |
 | UI | supervisor | `agent.get_state(config).values["messages"]` | history for redrawing the chat |
-| Supervisor | UI | interrupt value | `{"action_requests": [{"name", "args", ...}], ...}`; the UI reads `action_requests[0]` |
+| UI | supervisor | `agent.get_state(config).interrupts` | a pending approval; the UI reads `interrupts[0].value["action_requests"][0]` = `{"name", "args", ...}` |
 | UI | store | `facts`, `threads`, `save_thread`, `store.delete(("memories", user_id), key)` | plain dicts |
 | Any agent | model | LangChain `BaseChatModel`: `invoke`, `stream`, `bind_tools`, `with_structured_output` | messages in, `AIMessage` out |
 | Guardrails, router | decision model | `classifier.invoke({"state": ..., "questions": {id: Question}})` | `ClassifierResponse` with `.choices[id]` (`ChoiceAnswer`) or `.nouls[id].noul` (float) |
@@ -239,23 +239,24 @@ sequenceDiagram
 | Model call fails once | exception in the model call | `ModelRetryMiddleware` retries twice; `init_chat_model(max_retries=2)` also retries in the SDK | nothing | none |
 | Model provider down | retries exhausted | `ModelFallbackMiddleware` tries `BACKUP_MODEL` if set; otherwise `ModelRetryMiddleware` returns the error as an AI message | an error sentence as the answer | no fallback unless configured |
 | Model loops on tools | count of calls | `ModelCallLimitMiddleware` (8) ends the run; `ToolCallLimitMiddleware` (6) blocks further tool calls | a short limit message | none |
-| Tool raises | exception in the tool node | `ToolErrorMiddleware` returns "`<tool>` failed: ... Fix the input." to the model | the model retries with fixed input or explains | `ToolRetryMiddleware` sits outside `ToolErrorMiddleware`, so it never sees an exception and never retries on the supervisor |
+| Tool blip (`ConnectionError`, `TimeoutError`) | exception in the tool node | `ToolRetryMiddleware` retries twice (`retry_on=TRANSIENT`); if it still fails, `ToolErrorMiddleware` makes it a message | nothing, or an explanation | none |
+| Tool raises anything else (e.g. bad input) | exception in the tool node | not retried; `ToolErrorMiddleware` returns "`<tool>` failed: ... Fix the input." to the model | the model retries with fixed input or explains | none |
 | Specialist fails | exception inside `as_tool` | the supervisor's `ToolErrorMiddleware` turns it into a message; specialists have their own retry, limit and error layers | the supervisor answers without that part | none |
-| MCP server down at start | `load_mcp` catches the exception or `server_config` returns None | server skipped, shown red; agents built with the rest | Connections panel, fewer abilities | `load_mcp` is cached per process: a server that comes back needs a restart |
-| MCP server slow at start | `asyncio.wait_for(..., 60)` | timeout counts as down | slow first load | servers are tried one after another |
+| MCP server down at start | `load_mcp` catches the exception or `server_config` returns None | server skipped, shown red; agents built with the rest | Connections panel, fewer abilities | known limit: `load_mcp` is cached per process, so a server that comes back needs a restart |
+| MCP server slow at start | `asyncio.wait_for(..., 60)` | timeout counts as down | slow first load | known limit: servers are tried one after another |
 | MCP server fails mid-chat | exception in the tool call | `ToolErrorMiddleware` in the specialist's harness | the specialist explains | none |
 | Input classifier fails | exception in `InputGuard` | fail closed: `REFUSE` (or allow with `GUARD_FAIL_OPEN=true`) | a refusal | none |
 | Output classifier fails | exception in `OutputGuard` | fail closed: `WITHHELD` (or keep with `GUARD_FAIL_OPEN=true`) | a withheld answer | none |
-| Tool-risk or routing classifier fails | exception in `AutoModeMiddleware` or `ModelRouterMiddleware` | not caught: the run stops | a Streamlit error | `GUARD_FAIL_OPEN` does not apply |
-| Decision model returns an unknown label | `choice_answer` | the label becomes the first allowed label | for the input check that is "allow" | silent fail-open for `ChatDecisionModel` |
-| Leaking answer | `OutputGuard` | answer replaced in state by `WITHHELD` | the withheld message after the redraw | the leaking tokens were already streamed to the screen before the replacement |
+| Tool-risk classifier fails | exception in `AutoModeMiddleware` | supervisor: not caught, the run stops. Specialist: `ToolErrorMiddleware` (outermost there) makes it a tool error; the tool is not run | a Streamlit error, or an explanation | known limit: `GUARD_FAIL_OPEN` and `GUARD_THRESHOLD` do not apply (fixed 0.5) |
+| Routing classifier fails | exception in `ModelRouterMiddleware.before_agent` | not caught: the run stops | a Streamlit error | known limit |
+| Decision model returns an unknown label | `choice_answer` raises `ValueError` | the input guard fails closed (refuses); the router stops the run | a refusal | none |
+| Leaking answer | `OutputGuard` | answer replaced in state by `WITHHELD`; the memory writer skips the turn | the withheld message after the redraw | trade-off: the tokens were already streamed, so the answer can flash before it is replaced |
 | Memory extraction fails | exception in `write_memories` | logged and ignored | nothing | none |
 | Long chat | message count | `SummarizationMiddleware` past 30 messages keeps 10; `ContextEditingMiddleware` clears old tool results above 20,000 tokens | nothing | none |
-| Approval never answered | interrupt saved in the checkpointer | run stays paused; `S.pending` keeps the buttons on screen during reruns | approval card, input disabled | `S.pending` lives in Streamlit session state; after a browser refresh the card is gone while the thread is still paused |
-| Process restart | n/a | chats and facts reload from SQLite | chats and memory intact | `OUTBOX` and trace events are lost (in memory) |
+| Approval never answered | interrupt saved in the checkpointer | run stays paused; the app reads `agent.get_state(cfg).interrupts` on every draw, so the card survives a refresh or restart | approval card, input disabled | none |
+| Process restart | n/a | chats, facts and paused approvals reload from SQLite | chats and memory intact | `OUTBOX` and trace events are lost (in memory) |
 | SQLite error (locked, disk full) | exception | not handled | a Streamlit error | no handling |
 | Langfuse unavailable | SDK | the handler is a callback; Langfuse is never on the answer path | nothing | not tested |
-| `TOOL_SELECTOR_MODEL` set | `LLMToolSelectorMiddleware` validation | raises "Tools in always_include not found" on every model call (`search_docs` is not a supervisor tool on this branch); `ModelRetryMiddleware` turns it into an error answer | an error answer | misconfiguration in `middleware.harness` |
 
 ---
 
@@ -266,12 +267,12 @@ sequenceDiagram
 | One process, one agent | `st.cache_resource` builds one agent and one pair of SQLite connections per Streamlit process | a stateless service in front of shared state (planned branch 09) |
 | SQLite | one writer at a time, one machine | Postgres checkpointer and store, same LangGraph interfaces (planned branches 09 and 10) |
 | Sync agent calls | `agent.stream` / `invoke` block a Streamlit script thread per user | async (`astream`, `ainvoke`); `with_sync` already keeps the async `coroutine` of every MCP tool |
-| MCP session per tool call | `MultiServerMCPClient.get_tools()` tools open a new session on each call, so a stdio server starts a new child process per call | long-lived sessions, or HTTP servers |
+| MCP session per tool call (known limit) | `MultiServerMCPClient.get_tools()` tools open a new session on each call, so a stdio server starts a new child process per call | long-lived sessions, or HTTP servers |
 | MCP discovery at start | `load_mcp` tries servers one by one, each with a 60 s timeout | parallel discovery, health checks, reload without restart |
 | Docs search | reads and splits every file in `data/docs/` on every call; ranks by word hits | an index with embeddings, filtered by role before ranking |
-| Memory ranking | reads up to 200 facts and ranks by shared words on every model call | semantic search with an embedding index on the store |
+| Memory ranking (known limit) | reads up to 200 facts and ranks (never filters) by shared words on every model call | semantic search with an embedding index on the store |
 | Cost | about 7 model calls per typical turn | `SMALL_MODEL` / `LARGE_MODEL` routing, cheap `MEMORY_MODEL` and `DECISION_MODEL`, first-person filter before extraction |
-| Process-global lists | `OUTBOX` and `Trace.events` grow without bound and are shared by every user of the process | per-user, bounded, persistent logs |
+| Process-global lists | `OUTBOX` and `Trace.events` live in memory and grow without bound; the Outbox panel filters by user, the Trace panel shows everyone's steps | per-user, bounded, persistent logs |
 
 ---
 
@@ -284,16 +285,16 @@ sequenceDiagram
 | Direct prompt injection | `InputGuard` blocks override attempts; profile re-sent on every call | `guardrails.InputGuard`, `make_profile` | rules-based detection is keyword-only offline |
 | Reading another user's or HR data | identity only in `context=`, never in messages; HR sections filtered before ranking; per-user memory namespaces; `OutputGuard` leak check | `user_context`, `search_docs`, `memory` | users are picked from a list: no authentication (demo) |
 | Harmful real-world action | email needs a person's approval, then tool-risk screening, then the domain hook | `approval()`, `AutoModeMiddleware`, `guard_tools` | none for `send_email` |
-| Data exfiltration by email | `send_email` only to addresses ending in `COMPANY_DOMAIN` | `guard_tools` | `endswith` is case-sensitive |
-| SSRF through `fetch` | `is_private_url` blocks private, loopback and link-local addresses, and unresolvable hosts | `middleware.guard_tools` | `guard_tools` is only on the supervisor; `fetch` lives in `web_agent`, whose `small_harness()` has no policy hook. Also IPv4 lookup only and a check-then-fetch race |
-| Indirect injection from web pages | web content stays inside `web_agent`; only its final answer reaches the supervisor; risky tools stay on the supervisor | `as_tool`, `agents.specialists` | `AutoModeMiddleware` lists `fetch` and `tavily_extract`, but they are not supervisor tools, so they are not screened |
-| Card numbers sent to the model | `PIIMiddleware("credit_card", strategy="redact")` on user input | `middleware.harness` | input only (not tool results or answers); a message blocked by `InputGuard` skips redaction but still reaches the memory writer and the checkpointer |
-| Secrets in answers | `OutputGuard` leak question | `guardrails.OutputGuard` | already streamed before replacement |
+| Data exfiltration by email | `send_email` only to addresses ending in `COMPANY_DOMAIN`, compared ignoring case | `guard_tools` | none |
+| SSRF through `fetch` | `is_private_url` checks every IPv4 and IPv6 address from `getaddrinfo` and blocks private, loopback and link-local ones, and unresolvable hosts | `middleware.guard_tools`, in the supervisor harness and in `small_harness()` where `fetch` lives | known limit: the check runs before the fetch server resolves the name again (check-then-fetch race) |
+| Indirect injection from web pages | web content stays inside `web_agent`; only its final answer reaches the supervisor; `fetch` and `tavily_extract` calls are screened by `AutoModeMiddleware` inside `web_agent`; email stays on the supervisor | `as_tool`, `agents.small_harness` | keyword rules only when offline |
+| Card numbers sent to the model or kept | `PIIMiddleware("credit_card", strategy="redact")` on user input; `save_fact` replaces card numbers before storing; the memory writer skips turns a guard ended | `middleware.harness`, `memory.CARD`, `memory.GUARDS` | known limits: input only (not tool results or answers); a message blocked by `InputGuard` is never redacted, so the checkpointer keeps it as typed, and the chat title is the raw first message |
+| Secrets in answers | `OutputGuard` leak question | `guardrails.OutputGuard` | trade-off: already streamed before replacement |
 | Code execution | calculator walks an AST with + - * / only; no `eval` | `tools.calculator` | none |
 | Key leakage | keys from `.env` (git-ignored); Tavily key in a header, not the URL; `check_setup.py` never prints keys | `config.py`, `mcp_tools.server_config` | none |
 | Memory poisoning | facts come only from the user's own messages, per user; the user can view and delete them | `memory.py`, Memory panel | none |
 | Cost abuse | call limits, specialist limits, optional routing | `harness`, `small_harness`, `router` | none |
-| Cross-user visibility in one process | none | `tools.OUTBOX`, `Trace.events` | the Outbox and Trace panels show every user's entries |
+| Cross-user visibility in one process | the Outbox panel shows only the signed-in user's emails | `app.py` | known limit: the Trace panel is per process and shows every user's steps |
 
 ### The lethal trifecta
 
@@ -303,7 +304,7 @@ An agent is most dangerous when it has **private data**, **untrusted content** a
 |---|---|---|
 | Private data | supervisor (memory, HR docs for HR users via `docs_agent`) | role filter, per-user memory, `OutputGuard` |
 | Untrusted content | `web_agent` (Tavily, fetch) | isolated in its own context; returns text only |
-| Sending data out | supervisor `send_email`; `web_agent` `fetch` of any public URL | email: approval + risk check + domain hook. Fetch: none at the specialist level (see the gaps above) |
+| Sending data out | supervisor `send_email`; `web_agent` `fetch` of any public URL | email: approval + risk check + domain hook. Fetch: no internal addresses (`guard_tools`) and a risk check (`AutoModeMiddleware`) inside `web_agent` |
 
 ---
 
@@ -322,6 +323,21 @@ An agent is most dangerous when it has **private data**, **untrusted content** a
 | Provider choice | `MODEL=provider:model` through `init_chat_model` | provider SDKs in code | one-line switch; offline `fake` for tests |
 | Tracing | own `Trace` middleware plus Langfuse via callbacks | Langfuse only | the panel works with no account; Langfuse adds sessions, users, cost and scores |
 | Evals | exact check, LLM judge and trajectory, pass^k | single run, single grader | pass^k reflects what users experience across repeated asks |
+| Output screening | check the finished answer after streaming | buffer the answer and check before showing | streaming keeps the app feeling fast; the cost is that a withheld answer can flash before it is replaced |
+
+### Known limits on branch 08
+
+| Limit | Where | Why it is acceptable here |
+|---|---|---|
+| A withheld answer can flash before it is replaced | `run.stream_run`, `OutputGuard` | the trade-off above |
+| Tool-risk screening uses a fixed 0.5 threshold, and a classifier failure on the supervisor stops the run; the router behaves the same | LangChain `AutoModeMiddleware`, `ModelRouterMiddleware` | both fail safe (nothing risky runs); the guard settings cover only our own guards |
+| Memory ranks by shared words and never filters | `memory.relevant` | small fact lists; embeddings are the upgrade |
+| MCP servers are discovered once per process, one after another | `mcp_tools.load_mcp` | a restart picks up a recovered server |
+| Each MCP tool call opens a new session (a new child process for stdio) | `langchain_mcp_adapters` client tools | simple and stateless; fine at local scale |
+| `RuleDecisionModel` answers any unknown Noul as `is_risky` | `decisions.RuleDecisionModel._classify` | offline rules cover the questions in use |
+| A blocked message stays raw in the checkpointer; the chat title is the raw first message | `InputGuard`, `memory.save_thread` | neither reaches the model or long-term memory |
+| The fetch address check runs before the fetch | `middleware.is_private_url` | closing it needs the fetch server itself to enforce the rule |
+| The Trace panel and `OUTBOX` are per process and in memory | `observability.Trace`, `tools.OUTBOX` | demo views; production uses per-user logs |
 
 ---
 
