@@ -5,3 +5,6 @@
 .pytest_cache
 .ruff_cache
 data/*.sqlite
+infra
+**/.venv
+**/cdk.out

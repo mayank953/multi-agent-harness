@@ -1,0 +1,12 @@
+{
+  "app": "uv run python app.py",
+  "watch": {"exclude": ["cdk.out", ".venv", "tests"]},
+  "context": {
+    "model": "",
+    "bedrock_arns": "",
+    "certificate_arn": "",
+    "screen_cidr": "",
+    "alarm_email": "",
+    "p95_latency_seconds": 10
+  }
+}
