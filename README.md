@@ -1,4 +1,4 @@
-<a href="https://learn.krishnaikacademy.com/web/checkout/6ace58af14ccec3b480b1a24"><img src="docs/assets/ai-system-design-bootcamp.jpg" alt="Complete AI System Design And Infrastructure Bootcamp" width="100%"></a>
+<p align="center"><a href="https://learn.krishnaikacademy.com/web/checkout/6ace58af14ccec3b480b1a24"><img src="docs/assets/ai-system-design-bootcamp.jpg" alt="Complete AI System Design And Infrastructure Bootcamp" width="480"></a></p>
 
 > ### 🚀 Complete AI System Design And Infrastructure Bootcamp · Krish Naik Academy
 > Build, deploy and scale production-ready AI systems, from architecture to cloud.
@@ -9,6 +9,8 @@
 > - **You'll learn:** spec-driven AI development, AI coding agents, multi-agent systems with MCP and A2A, inference engineering (vLLM, SGLang, quantization, caching), AI infrastructure on AWS, GCP and Azure with Docker, Kubernetes and Terraform, and production RAG, voice AI, observability, security and evaluation
 >
 > **[Enroll here](https://learn.krishnaikacademy.com/web/checkout/6ace58af14ccec3b480b1a24)** and use the coupon code **`Mayank`** for an extra **15% off**.
+>
+> 📺 Like this project? **[Subscribe to my YouTube channel](https://www.youtube.com/@tech.mayankagg)** for more AI system design, agents and Claude Code tutorials.
 
 ---
 
