@@ -24,7 +24,7 @@ def test_agent_answers_from_docs_and_shows_steps():
     at = start()
     at.chat_input[0].set_value("How many days of annual leave?").run()
     assert not at.exception and "24 days" in answers(at)
-    assert "search_docs" in answers(at)              # the step is shown
+    assert any("search_docs" in c.value for c in at.caption)   # steps shown
 
 
 def test_memory_crosses_chats_in_the_app():
@@ -33,3 +33,12 @@ def test_memory_crosses_chats_in_the_app():
     next(b for b in at.sidebar.button if "New chat" in b.label).click().run()
     at.chat_input[0].set_value("Which team am I on?").run()
     assert not at.exception and "Platform team" in answers(at)
+
+
+def test_approve_and_edit_flow():
+    at = start()
+    at.chat_input[0].set_value("send an email to hr@createhq.example").run()
+    labels = [b.label for b in at.button]
+    assert "✅ Approve" in labels and "✏️ Send edited" in labels
+    next(b for b in at.button if b.label == "✅ Approve").click().run()
+    assert not at.exception and "Email sent" in answers(at)

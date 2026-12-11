@@ -36,6 +36,10 @@ class Settings:
     db_path: str = str(ROOT / "data" / "state.sqlite")   # chats (+ -memory)
     memory_model: str = ""         # extracts facts ("" = MODEL)
     memory_k: int = 5              # facts put into each prompt
+    company_domain: str = "@createhq.example"   # emails only go here
+    decision_model: str = ""       # guardrails: rules | provider:model | openai-decisions:m
+    guard_threshold: float = 0.5   # block / escalate / withhold at or above
+    guard_fail_open: bool = False  # classifier down → refuse (False) or allow
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -53,6 +57,10 @@ class Settings:
             db_path=os.getenv("DB_PATH", str(ROOT / "data" / "state.sqlite")),
             memory_model=os.getenv("MEMORY_MODEL", ""),
             memory_k=_int("MEMORY_K", 5),
+            company_domain=os.getenv("COMPANY_DOMAIN", "@createhq.example"),
+            decision_model=os.getenv("DECISION_MODEL", ""),
+            guard_threshold=float(os.getenv("GUARD_THRESHOLD", "0.5")),
+            guard_fail_open=os.getenv("GUARD_FAIL_OPEN", "").lower() == "true",
         )
 
 

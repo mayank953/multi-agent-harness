@@ -73,8 +73,15 @@ def is_private_url(url: str) -> bool:
 @wrap_tool_call
 def guard_tools(request, handler):
     """A hook: runs before every tool call and can block it.
-    Policy: the agent may not read internal addresses (SSRF protection)."""
+    Policy: no reading internal addresses (SSRF protection); company email
+    stays in the company, even after a human approved it."""
     call = request.tool_call
+    domain = settings().company_domain
+    if call["name"] == "send_email" and not str(
+            call["args"].get("to", "")).endswith(domain):
+        log.warning("blocked send_email to %s", call["args"].get("to"))
+        return ToolMessage(content=f"Blocked by policy: emails only to *{domain}.",
+                           tool_call_id=call["id"])
     if call["name"] == "fetch" and is_private_url(call["args"].get("url", "")):
         log.warning("blocked fetch of %s", call["args"].get("url"))
         return ToolMessage(content="Blocked by policy: internal addresses "

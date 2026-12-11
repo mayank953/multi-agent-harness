@@ -54,6 +54,20 @@ def search_docs(query: str, runtime: ToolRuntime[UserContext]) -> str:
     return "\n\n".join(f"[{n} · {t}]\n{body}" for _, n, t, body in best)
 
 
+OUTBOX: list[dict] = []  # demo: "sent" emails land here, not in a mailbox
+
+
+@tool
+def send_email(to: str, subject: str, body: str,
+               runtime: ToolRuntime[UserContext]) -> str:
+    """Send an email from the current user. A real-world action:
+    it can't be undone."""
+    sender = current(runtime).email
+    OUTBOX.append({"from": sender, "to": to, "subject": subject,
+                   "body": body})
+    return f"Email sent to {to} (from {sender})."
+
+
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub,
        ast.Mult: operator.mul, ast.Div: operator.truediv}
 
@@ -71,4 +85,4 @@ def calculator(expression: str) -> str:
     return f"{ev(ast.parse(expression, mode='eval').body):g}"
 
 
-TOOLS = [search_docs, calculator]
+TOOLS = [search_docs, calculator, send_email]

@@ -21,6 +21,7 @@ POLICY = (r"leave|holiday|expense|hotel|policy|security|pricing|handbook|"
 PEOPLE = r"who is|colleague|contact|team members|which team|in the .* team"
 NEWS = r"news|latest|today|web|online|this week|released"
 RULES = [
+    ("send_email", r"\bemail\b|\bsend\b|\bmail\b"),
     ("forget", r"\bforget\b"),
     ("remember", r"\bremember\b|note that"),
     ("recall", r"what do you (know|remember) about me|\brecall\b"),
@@ -124,6 +125,10 @@ def tool_args(name: str, question: str) -> dict[str, Any]:
                       re.I)
         return {"name": next((g for g in (m.groups() if m else ()) if g),
                              "Sam")}
+    if name == "send_email":
+        to = re.search(r"[\w.+-]+@[\w.-]+", question)
+        return {"to": to.group(0).rstrip(".") if to else "team@createhq.example",
+                "subject": "Note from the assistant", "body": question[:300]}
     if name == "remember":
         return {"fact": re.sub(r"(?i).*?(remember( that)?|note that)\s*", "",
                                question, count=1)[:200] or question}
