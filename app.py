@@ -1,6 +1,6 @@
 """Mini ChatGPT for CreateHQ employees.  Run:  uv run streamlit run app.py
 
-Branch 03: an agent with our tools + tools from MCP servers.
+Branch 04: the agent inside a harness: limits, retries, guardrails, hooks.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ with st.sidebar.expander("Connections (MCP)"):
                  or srv.error)
 
 st.title("💬 Mini ChatGPT")
-st.caption(f"Branch 03 · agent + MCP tools · signed in as {user.name} ({user.role})")
+st.caption(f"Branch 04 · agent + harness · signed in as {user.name} ({user.role})")
 
 
 def show(m):

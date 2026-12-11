@@ -15,6 +15,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
 
+def _int(name: str, default: int) -> int:
+    return int(os.getenv(name, str(default)))
+
+
 @dataclass(frozen=True)
 class Settings:
     """Every knob of the system. Defaults run fully offline (fake model)."""
@@ -23,6 +27,12 @@ class Settings:
     docs_dir: pathlib.Path = field(default=ROOT / "data" / "docs")
     mcp_servers: tuple[str, ...] = ("directory",)   # see mcp_tools.py
     tavily_api_key: str = ""
+    backup_model: str = ""         # ModelFallbackMiddleware when MODEL fails
+    tool_selector_model: str = ""  # LLMToolSelectorMiddleware ("" = off)
+    max_model_calls: int = 8       # per run (ModelCallLimitMiddleware)
+    max_tool_calls: int = 6        # per run (ToolCallLimitMiddleware)
+    summarize_after: int = 30      # messages (SummarizationMiddleware)
+    keep_messages: int = 10
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -31,6 +41,12 @@ class Settings:
             mcp_servers=tuple(s.strip() for s in os.getenv(
                 "MCP_SERVERS", "directory").split(",") if s.strip()),
             tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
+            backup_model=os.getenv("BACKUP_MODEL", ""),
+            tool_selector_model=os.getenv("TOOL_SELECTOR_MODEL", ""),
+            max_model_calls=_int("MAX_MODEL_CALLS", 8),
+            max_tool_calls=_int("MAX_TOOL_CALLS", 6),
+            summarize_after=_int("SUMMARIZE_AFTER", 30),
+            keep_messages=_int("KEEP_MESSAGES", 10),
         )
 
 
