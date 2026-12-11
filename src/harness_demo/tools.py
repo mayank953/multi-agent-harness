@@ -13,17 +13,18 @@ import re
 
 from langchain.tools import ToolRuntime, tool
 
-from .config import settings
+from .docs_source import load_docs
 from .user_context import UserContext, current
 
 STOPWORDS = {"the", "are", "what", "how", "many", "much", "does", "our",
              "can", "for", "with", "about", "get", "have", "and", "you"}
 
 
-def _chunks(docs_dir):
-    """Split every doc into sections (one per '## heading'), with access."""
-    for path in sorted(docs_dir.glob("*.md")):
-        text = path.read_text()
+def _chunks(docs):
+    """Split every doc into sections (one per '## heading'), with access.
+    `docs` is (name, text) pairs from docs_source: a folder or S3."""
+    for name, text in docs:
+        stem = name.removesuffix(".md")
         access = "hr" if "<!-- access: hr -->" in text else "all"
         for part in re.split(r"\n(?=## )", text):
             body = [ln for ln in part.splitlines()
@@ -31,8 +32,8 @@ def _chunks(docs_dir):
             if not body:
                 continue  # a title with no text answers nothing
             heads = [ln for ln in part.splitlines() if ln.startswith("#")]
-            title = heads[0].lstrip("# ") if heads else path.stem
-            yield path.name, title, part.strip(), access
+            title = heads[0].lstrip("# ") if heads else stem
+            yield name, title, part.strip(), access
 
 
 @tool
@@ -42,7 +43,7 @@ def search_docs(query: str, runtime: ToolRuntime[UserContext]) -> str:
     role = current(runtime).role
     words = set(re.findall(r"[a-z]{3,}", query.lower())) - STOPWORDS
     scored = []
-    for name, title, text, access in _chunks(settings().docs_dir):
+    for name, title, text, access in _chunks(load_docs()):
         if access == "hr" and role != "hr":
             continue  # permission-aware retrieval: filter BEFORE ranking
         hits = sum(len(re.findall(rf"\b{w}", text.lower())) for w in words)

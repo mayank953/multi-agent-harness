@@ -49,6 +49,9 @@ class Settings:
     api_tokens: str = ""           # "token:user_id,…" ("" in dev = demo tokens)
     rate_limit_per_min: int = 20   # requests per user per minute
     log_json: bool = False
+    # ---- AWS (branch 10)
+    docs_s3_uri: str = ""          # s3://bucket/prefix ("" = docs_dir on disk)
+    docs_cache_seconds: int = 60   # how long S3 docs are reused before re-listing
 
     def problems(self) -> list[str]:
         """Settings that are fine for a laptop but unsafe in production."""
@@ -93,6 +96,8 @@ class Settings:
             api_tokens=os.getenv("API_TOKENS", ""),
             rate_limit_per_min=_int("RATE_LIMIT_PER_MIN", 20),
             log_json=os.getenv("LOG_JSON", "").lower() == "true",
+            docs_s3_uri=os.getenv("DOCS_S3_URI", ""),
+            docs_cache_seconds=_int("DOCS_CACHE_SECONDS", 60),
         )
 
 
