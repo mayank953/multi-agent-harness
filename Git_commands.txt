@@ -1,0 +1,17 @@
+# 1. Clone repository
+gh repo clone mayank953/multi-agent-harness
+
+# 2. Enter project
+cd multi-agent-harness
+
+# 3. Fetch all branches
+git fetch --all --prune
+
+# 4. View all branches
+git branch -a
+
+# 5. Switch to Step 01
+git switch --track origin/01-mini-chatgpt
+
+# 6. Verify current branch
+git branch --show-current
