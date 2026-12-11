@@ -11,6 +11,8 @@ from dataclasses import dataclass
 
 from langchain.messages import AIMessage, AIMessageChunk, ToolMessage
 
+from .observability import traced
+
 
 @dataclass
 class Event:
@@ -19,9 +21,11 @@ class Event:
     data: object = None
 
 
-def thread(thread_id: str | None = None) -> dict:
-    """The run config: which chat (thread) this message belongs to."""
-    return {"configurable": {"thread_id": thread_id or uuid.uuid4().hex}}
+def thread(thread_id: str | None = None, user_id: str = "", tags=()) -> dict:
+    """The run config: which chat (thread) this belongs to, and tracing."""
+    tid = thread_id or uuid.uuid4().hex
+    return traced({"configurable": {"thread_id": tid}}, user_id=user_id,
+                  thread_id=tid, tags=tags)
 
 
 def step_line(m) -> str | None:

@@ -72,6 +72,14 @@ class FakeModel(BaseChatModel):
             return ChatResult(generations=[ChatGeneration(message=msg)])
         question = next((text_of(m) for m in reversed(messages)
                          if m.type == "human"), "")
+        if "Verdict" in self.tool_names:               # LLM-as-judge
+            exp = re.search(r"EXPECTED:\s*(.*)", question)
+            ans = re.search(r"ANSWER:\s*([\s\S]*)", question)
+            ok = bool(exp and ans and exp.group(1).strip().lower()
+                      in ans.group(1).lower())
+            return _result(AIMessage(content="", tool_calls=[{
+                "name": "Verdict", "id": call_id(),
+                "args": {"passed": ok, "reason": "fake judge: substring"}}]))
         if "MemoryUpdate" in self.tool_names:          # memory extraction
             return _result(AIMessage(content="", tool_calls=[{
                 "name": "MemoryUpdate", "id": call_id(),

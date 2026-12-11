@@ -40,6 +40,7 @@ class Settings:
     decision_model: str = ""       # guardrails: rules | provider:model | openai-decisions:m
     guard_threshold: float = 0.5   # block / escalate / withhold at or above
     guard_fail_open: bool = False  # classifier down → refuse (False) or allow
+    judge_model: str = ""          # LLM-as-judge in evals ("" = MODEL)
     small_model: str = ""          # ModelRouterMiddleware: both set = routing on
     large_model: str = ""
 
@@ -63,6 +64,7 @@ class Settings:
             decision_model=os.getenv("DECISION_MODEL", ""),
             guard_threshold=float(os.getenv("GUARD_THRESHOLD", "0.5")),
             guard_fail_open=os.getenv("GUARD_FAIL_OPEN", "").lower() == "true",
+            judge_model=os.getenv("JUDGE_MODEL", ""),
             small_model=os.getenv("SMALL_MODEL", ""),
             large_model=os.getenv("LARGE_MODEL", ""),
         )

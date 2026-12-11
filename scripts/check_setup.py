@@ -52,7 +52,20 @@ def check_mcp() -> None:
              ", ".join(srv.tools) if srv.ok else srv.error)
 
 
-CHECKS = [check_python, check_env_file, check_model, check_mcp]
+def check_langfuse() -> None:
+    from harness_demo.observability import langfuse_enabled
+    if not langfuse_enabled():
+        line(WARN, "Langfuse", "off: add LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY to trace runs")
+        return
+    try:
+        from langfuse import get_client
+        ok = get_client().auth_check()
+        line(OK if ok else FAIL, "Langfuse", os.getenv("LANGFUSE_BASE_URL", "cloud"))
+    except Exception as e:  # noqa: BLE001
+        line(FAIL, "Langfuse", f"{type(e).__name__}: {str(e)[:120]}")
+
+
+CHECKS = [check_python, check_env_file, check_model, check_mcp, check_langfuse]
 
 if __name__ == "__main__":
     for check in CHECKS:

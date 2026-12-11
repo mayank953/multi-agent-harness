@@ -16,6 +16,7 @@ EXPECT = {
     "06_approval.py": "outbox: ['hr@createhq.example']",
     "07_subagent.py": "$220",
     "08_mcp.py": "Lee · Security",
+    "09_evals.py": "PASS How much is 24 * 3 + 5?",
 }
 
 

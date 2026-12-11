@@ -8,6 +8,7 @@ Branch 04: + the harness: middleware around every model and tool call.
 Branch 05: + memory: a checkpointer per chat, a store of facts per user.
 Branch 06: + guardrails (decision models) and human approval for emails.
 Branch 07: + a supervisor with specialists, a to-do planner, model routing.
+Branch 08: + a trace of every step (and Langfuse, via the run config).
 """
 from __future__ import annotations
 
@@ -34,7 +35,7 @@ from .tools import calculator, send_email
 from .user_context import UserContext
 
 
-def build_agent(model=None, checkpointer=None, store=None):
+def build_agent(model=None, checkpointer=None, store=None, trace=None):
     """The CreateHQ Assistant. Pass a durable checkpointer and store (see
     persistence.open_state); the in-memory defaults are for tests."""
     model = model or get_model()
@@ -42,7 +43,8 @@ def build_agent(model=None, checkpointer=None, store=None):
         model,
         tools=[*team(model), calculator, send_email, *MEMORY_TOOLS,
                *mcp_tools("time")],          # the supervisor's own tools
-        middleware=[*guardrails(get_decision_model()),   # in, tools, out
+        middleware=[*([trace] if trace else []),        # see every step
+                    *guardrails(get_decision_model()),   # in, tools, out
                     *router(),                          # small or large model
                     *harness(model, prompts.SUPERVISOR),
                     TodoListMiddleware(),               # plan, then act

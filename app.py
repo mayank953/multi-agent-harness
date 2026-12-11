@@ -1,6 +1,6 @@
 """Mini ChatGPT for CreateHQ employees.  Run:  uv run streamlit run app.py
 
-Branch 07: a supervisor delegates to docs, web and people specialists.
+Branch 08: every step is traced (in the app, and in Langfuse if configured).
 """
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ from harness_demo.agent import build_agent
 from harness_demo.mcp_tools import mcp_status
 from harness_demo.memory import facts, save_thread, threads
 from harness_demo.models import describe, get_model
+from harness_demo.observability import Trace, langfuse_enabled
 from harness_demo.persistence import open_state
 from harness_demo.run import stream_run, thread
 from harness_demo.tools import OUTBOX
@@ -25,11 +26,13 @@ S = st.session_state
 @st.cache_resource
 def system():
     """One agent and one set of databases for the whole server process."""
-    state = open_state()
-    return build_agent(checkpointer=state.checkpointer, store=state.store), state
+    state, trace = open_state(), Trace()
+    agent = build_agent(checkpointer=state.checkpointer, store=state.store,
+                        trace=trace)
+    return agent, state, trace
 
 
-agent, state = system()
+agent, state, trace = system()
 user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
 st.sidebar.caption(f"Model: {describe(get_model())}")
 
@@ -42,7 +45,7 @@ ids = [S.thread] + [t["id"] for t in mine if t["id"] != S.thread]
 names = {t["id"]: t["title"] for t in mine}
 S.thread = st.sidebar.radio("Chats", ids, format_func=lambda i: names.get(
     i, "New chat"), index=0)
-cfg = thread(S.thread)
+cfg = thread(S.thread, user_id=user.user_id, tags=["app"])
 
 with st.sidebar.expander(f"Memory · {len(facts(state.store, user.user_id))} facts"):
     for f in facts(state.store, user.user_id):
@@ -57,7 +60,7 @@ with st.sidebar.expander("Connections (MCP)"):
                  or srv.error)
 
 st.title("💬 Mini ChatGPT")
-st.caption(f"Branch 07 · multi-agent · signed in as {user.name} ({user.role})")
+st.caption(f"Branch 08 · traced · signed in as {user.name} ({user.role})")
 
 # ---------------------------------------------------------------- history (from the checkpointer)
 S.setdefault("steps", {})                     # answer id -> its tool steps
@@ -124,6 +127,11 @@ if prompt := st.chat_input("Ask about leave, people, news, or tell me about you�
     if not saved:
         save_thread(state.store, user.user_id, S.thread, prompt)
     run({"messages": [("user", prompt)]})   # the checkpointer has the rest
+
+with st.sidebar.expander(f"Trace · {len(trace.events)} steps"):
+    st.caption("Langfuse: on" if langfuse_enabled() else
+               "Langfuse: off (set LANGFUSE_* keys in .env)")
+    st.dataframe(trace.events[-20:], hide_index=True)
 
 if OUTBOX:
     with st.sidebar.expander(f"Outbox · {len(OUTBOX)} sent"):

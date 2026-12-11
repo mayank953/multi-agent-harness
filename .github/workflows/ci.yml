@@ -17,3 +17,5 @@ jobs:
         run: uv run ruff check .
       - name: Tests
         run: uv run pytest -q
+      - name: Evals (golden set, pass^3)
+        run: uv run python -m harness_demo.evals
