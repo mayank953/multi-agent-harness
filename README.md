@@ -6,7 +6,12 @@ The example company is **Brightline Software** (fictional). Its employees ask th
 
 > **Agent = Model + Harness.** The model is the chip; the harness is everything around it: the loop, instructions, tools, context and memory, rules and checks, state and observability. This repo builds every one of those layers in code.
 
-- **Docs:** [Walkthrough (start here)](docs/WALKTHROUGH.md) · [High-level design](docs/HLD.md) · [Low-level design](docs/LLD.md)
+| 📘 Read this | What it gives you |
+|---|---|
+| [**Architecture, explained with diagrams**](docs/ARCHITECTURE.md) | 20 diagrams: the big picture, the harness layers, the agent loop, the middleware onion, multi-agent design, memory, approvals, MCP, failures, security, evals |
+| [**Walkthrough**](docs/WALKTHROUGH.md) | Run it stage by stage: the problem, the code, what to try, what you'll see |
+| [**High-level design**](docs/HLD.md) | Requirements, numbers, architecture, request flow, trade-offs |
+| [**Low-level design**](docs/LLD.md) | Modules, classes, middleware order, data shapes, sequences |
 - **Runs fully offline** with a built-in fake model. No API key is needed to explore, test or evaluate.
 
 ---
@@ -16,7 +21,7 @@ The example company is **Brightline Software** (fictional). Its employees ask th
 - [What it does](#what-it-does)
 - [The six stages](#the-six-stages)
 - [LangChain and LangGraph features used](#langchain-and-langgraph-features-used)
-- [Architecture at a glance](#architecture-at-a-glance)
+- [How it works, in five pictures](#how-it-works-in-five-pictures)
 - [Project structure](#project-structure)
 - [Configuration](#configuration)
 - [Testing and evals](#testing-and-evals)
@@ -109,23 +114,92 @@ One Streamlit screen; pick the stage in the sidebar. Each stage adds one layer.
 
 ---
 
-## Architecture at a glance
+## How it works, in five pictures
+
+More detail on each picture is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+### 1 · Agent = Model + Harness
+The model only turns text into text. The **harness** is everything that lets it act safely, and it is what this repo builds.
 
 ```mermaid
 flowchart TB
-  UI["Streamlit UI<br/>chats · streaming · approve/edit/reject · trace"] --> SUP
-  subgraph Harness["Harness (middleware)"]
-    SUP["Supervisor agent<br/>create_agent"]
+  subgraph HARNESS["🛡️ THE HARNESS: what this repo builds"]
+    direction TB
+    P["📋 Settings profile<br/>instructions · dynamic prompt"]
+    T["🔌 Hardware<br/>tools · MCP · permissions"]
+    R["⚖️ Self-enforcing rules<br/>limits · hooks · guardrails · approval"]
+    C["🧠 Context & memory<br/>summarization · checkpointer · store"]
+    S["🧩 Specialized chips<br/>subagents with their own tools"]
+    V["🔍 Second-pass check<br/>evals · LLM judge · tracing"]
+    subgraph CORE["THE MODEL"]
+      M(("🧠 chip"))
+    end
+    P --- CORE
+    T --- CORE
+    R --- CORE
+    C --- CORE
+    S --- CORE
+    V --- CORE
   end
-  SUP -->|ask_docs_agent| DOCS["Docs specialist"] --> SD[(handbook<br/>permission-aware)]
-  SUP -->|ask_people_agent| PEOPLE["People specialist"] --> MCP[["MCP server<br/>directory"]]
-  SUP -->|ask_web_agent| WEB["Web specialist"] --> TAV[(Tavily)]
-  SUP --> CALC[calculator] & MEM[remember / recall] & MAIL[send_email ⏸ approval]
-  SUP -.-> CK[(SQLite checkpointer<br/>short-term)] & ST[(SQLite store<br/>long-term)]
-  SUP -.-> M["Model<br/>(+ fallback)"]
 ```
 
-The full picture is in [docs/HLD.md](docs/HLD.md): layers, request flow, failure handling, security, scaling and deployment. Classes, middleware order, sequences and data shapes are in [docs/LLD.md](docs/LLD.md).
+### 2 · The system
+```mermaid
+flowchart LR
+  U(["👤 Employee"]) --> UI["🖥️ Streamlit<br/>threads · streaming · approvals"]
+  UI --> SUP["🧑‍✈️ Supervisor agent<br/>plans · delegates · acts"]
+  SUP -->|ask_docs_agent| DOCS["📚 docs_agent"] --> SD["search_docs<br/>role-filtered"]
+  SUP -->|ask_people_agent| PEOPLE["👥 people_agent"] --> MCP[["MCP server<br/>directory"]]
+  SUP -->|ask_web_agent| WEB["🌐 web_agent"] --> WS["web_search"]
+  SUP --> MAIL["✉️ send_email ⏸ approval"] & CALC["🧮 calculator"] & MEM["🗂️ remember/recall"]
+  SUP -.-> CK[("💾 chats<br/>checkpointer")] & ST[("💾 memories<br/>store")]
+  SUP -.-> LLM{{"🧠 mini model<br/>+ fallback"}}
+```
+
+### 3 · The middleware onion
+Every harness feature wraps the model call and the tool call. The first in the list is the outermost.
+```mermaid
+flowchart TB
+  subgraph M1["dynamic prompt: who is asking + memories"]
+    subgraph M2["PII redaction"]
+      subgraph M3["call limits: stop runaway loops"]
+        subgraph M4["retries + tool errors as messages"]
+          subgraph M5["guard_tools hook: company email only"]
+            subgraph M6["context editing + summarization"]
+              CORE(("🧠 model call<br/>🔧 tool call"))
+            end
+          end
+        end
+      end
+    end
+  end
+```
+
+### 4 · How it grows: one stage at a time
+```mermaid
+flowchart LR
+  V0["<b>v0</b> Mini GPT<br/>one call"] --> V1["<b>v1</b> one agent<br/>+ tools"] --> V2["<b>v2</b> the harness<br/>+ memory"] --> V3["<b>v3</b> human<br/>approval"] --> V4["<b>v4</b> multi-agent<br/>+ MCP"] --> V5["<b>v5</b> durable · traced<br/>· evaluated"]
+```
+
+### 5 · One request, end to end
+```mermaid
+sequenceDiagram
+  autonumber
+  actor U as Mayank
+  participant H as Harness
+  participant S as Supervisor
+  participant D as docs_agent
+  participant T as search_docs
+  U->>H: "How many days of annual leave?"
+  H->>S: prompt (+ who is asking) after PII check and limits
+  S-->>H: call ask_docs_agent
+  H->>D: run specialist (identity passed down)
+  D->>T: search, filtered by role
+  T-->>D: leave-policy.md · 24 days
+  D-->>S: short answer + source
+  S-->>U: streamed answer
+  H->>H: state saved under thread_id
+```
 
 ---
 
@@ -146,6 +220,7 @@ src/harness_demo/
   evals.py                     Golden set, LLM judge, pass^k
 data/docs/                     The fictional company handbook
 tests/                         27 tests (stages, UI, evals), all offline
+docs/ARCHITECTURE.md           Architecture explained with 20 diagrams
 docs/WALKTHROUGH.md            Step-by-step guide through v0 → v5
 docs/HLD.md, docs/LLD.md       High- and low-level design
 ```
