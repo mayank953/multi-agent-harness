@@ -30,15 +30,15 @@ All package modules live in `src/harness_demo/`.
 | `models.py` | build the chat model named by `MODEL` | `get_model(name)`, `describe(model)`, `PROVIDERS` | `config`, `fake_model` |
 | `chat.py` | branch 01's plain chatbot, kept for reference and tests | `to_messages`, `reply`, `stream_reply`, `SYSTEM` | none |
 | `tools.py` | our tools | `search_docs`, `calculator`, `send_email`, `OUTBOX`, `TOOLS`, `_chunks` | `config`, `user_context` |
-| `memory.py` | long-term memory: store helpers, automatic writer, memory tools | `MemoryUpdate`, `facts`, `save_fact`, `relevant`, `save_thread`, `threads`, `make_memory_writer`, `remember`, `recall`, `forget`, `MEMORY_TOOLS` | `user_context` |
+| `memory.py` | long-term memory: store helpers, automatic writer, memory tools | `MemoryUpdate`, `GUARDS`, `CARD`, `FIRST_PERSON`, `facts`, `save_fact`, `relevant`, `save_thread`, `threads`, `make_memory_writer`, `remember`, `recall`, `forget`, `MEMORY_TOOLS` | `user_context` |
 | `persistence.py` | open the two SQLite databases | `State`, `open_state(cfg)` | `config` |
 | `mcp_tools.py` | connect to MCP servers, adapt their tools | `server_config`, `ServerStatus`, `load_mcp` (cached), `mcp_tools(*servers)`, `mcp_status`, `with_sync`, `TAVILY_URL` | `config` |
 | `decisions.py` | decision models behind one interface | `ChatDecisionModel`, `RuleDecisionModel`, `choice_answer`, `as_text`, `get_decision_model`, regexes `INJECTION`, `PRIVATE_ASK`, `SENSITIVE`, `SECRET`, `RISKY_ARGS` | `config`, `models` (imported inside `ChatDecisionModel._classify`) |
 | `guardrails.py` | input and output guards; the guardrail list | `INPUT_QUESTION`, `LEAK_QUESTION`, `InputGuard`, `OutputGuard`, `guardrails(classifier)`, `REFUSE`, `ESCALATE`, `WITHHELD` | `config`, `user_context` |
-| `middleware.py` | the harness around one agent | `make_profile`, `tool_error_message`, `is_private_url`, `guard_tools`, `harness(model, base_prompt, cfg)` | `config`, `memory`, `models`, `user_context` |
-| `observability.py` | in-app trace and Langfuse wiring | `Trace`, `langfuse_enabled`, `langfuse_handler` (cached), `traced`, `flush` | none |
+| `middleware.py` | the harness around one agent | `make_profile`, `TRANSIENT`, `tool_error_message`, `is_private_url`, `guard_tools`, `harness(model, base_prompt, cfg)` | `config`, `memory`, `models`, `user_context` |
+| `observability.py` | in-app trace and Langfuse wiring | `Trace`, `langfuse_enabled`, `langfuse_handler` (cached), `traced`, `flush` | `config` |
 | `run.py` | run config and streaming | `Event`, `thread`, `step_line`, `stream_run`, `final_answer` | `observability` |
-| `agents.py` | specialists and the specialist-as-tool wrapper | `small_harness`, `specialist`, `specialists`, `as_tool`, `team` | `prompts`, `mcp_tools`, `middleware`, `tools`, `user_context` |
+| `agents.py` | specialists, their harness and the specialist-as-tool wrapper | `small_harness`, `specialist`, `specialists`, `as_tool`, `team` | `prompts`, `decisions`, `mcp_tools`, `middleware`, `tools`, `user_context` |
 | `agent.py` | build the supervisor | `build_agent(model, checkpointer, store, trace)`, `approval()`, `router()` | `prompts`, `agents`, `config`, `decisions`, `guardrails`, `mcp_tools`, `memory`, `middleware`, `models`, `tools`, `user_context` |
 | `evals.py` | golden set, graders, pass^k, scores | `GOLDEN`, `Verdict`, `make_judge`, `judge`, `tools_used`, `score`, `grade`, `run`, `main` | `config`, `models`, `observability`, `run`, `user_context`, `agent` (imported inside `run`) |
 | `app.py` | Streamlit UI | `system()` (cached), `run(payload)`, approval block, panels | `agent`, `mcp_tools`, `memory`, `models`, `observability`, `persistence`, `run`, `tools`, `user_context` |
@@ -124,12 +124,14 @@ flowchart TB
   MODELS --> CFG
   AGENT --> PR
   AGENTS --> PR
+  AGENTS --> DEC
+  OBS --> CFG
 ```
 
 Rules the code follows:
 - **Chat models come only from `models.get_model()`**, the one place that maps `MODEL` to a provider. The one other provider reference is `decisions.get_decision_model`, which imports `langchain_openai.decisions.OpenAIClassifier` for `DECISION_MODEL=openai-decisions:<model>`.
 - **Only `observability.py` and `evals.py` know Langfuse** inside the package. Nothing on the answer path imports it.
-- **Settings come from `config.settings()`.** The exception is `observability.langfuse_enabled`, which reads `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` with `os.getenv`. Provider and Langfuse SDKs read their own keys.
+- **Settings come from `config.settings()`.** Inside the package only `config.py` reads the environment; even "is Langfuse on" is the `Settings.langfuse_enabled` field. Provider and Langfuse SDKs read their own keys.
 - **Identity comes from `user_context.current(runtime)`**, never from message text.
 
 ---
@@ -159,7 +161,7 @@ Rules the code follows:
 | Type | File | Fields | Notes |
 |---|---|---|---|
 | `UserContext` | `user_context.py` | `user_id="mayank"`, `name="Mayank"`, `role="employee"` (or `"hr"`), `email` | frozen; passed as `context=`; `current()` falls back to the default |
-| `Settings` | `config.py` | one field per variable in [ARCHITECTURE section 16](ARCHITECTURE.md#16-configuration-environment-variables), plus `docs_dir` | frozen; `settings()` rebuilds it on each call |
+| `Settings` | `config.py` | one field per variable in [ARCHITECTURE section 16](ARCHITECTURE.md#16-configuration-environment-variables), plus `docs_dir` and `langfuse_enabled` (both Langfuse keys set) | frozen; `settings()` rebuilds it on each call |
 | `State` | `persistence.py` | `checkpointer: SqliteSaver`, `store: SqliteStore` | returned by `open_state` |
 | `ServerStatus` | `mcp_tools.py` | `name`, `ok`, `tools: list[str]`, `error` | one per configured MCP server |
 | `Event` | `run.py` | `kind` (`"step"`, `"token"`, `"interrupt"`), `text`, `data` | what the UI consumes |
@@ -194,7 +196,7 @@ The classifier input is `{"state": ..., "questions": {id: question}}`. `InputGua
 | Interrupt value | `{"action_requests": [{"name": "send_email", "args": {"to", "subject", "body"}, ...}], ...}` |
 | Resume decisions | `{"type": "approve"}`, `{"type": "edit", "edited_action": {"name", "args"}}`, `{"type": "reject", "message": "The user said no."}` inside `Command(resume={"decisions": [...]})` |
 | Trace event | `{"step": "model", "ms", "tools_called", "tokens"}` or `{"step": "tool:<name>", "ms", "args"}` |
-| Golden case | `{"q", "tools": set, "expect": str, "user"?: "mayank" or "alex", "why"?: str}` |
+| Golden case | `{"q", "tools": set, "expect": str, "forbid"?: str, "user"?: "mayank" or "alex", "why"?: str}`; `expect` must appear, `forbid` must not |
 | Grade result | `{"q", "passed", "trials", "all_passed", "why_failed": [first reason]}` |
 | Outbox entry | `{"from", "to", "subject", "body"}` |
 
@@ -209,11 +211,11 @@ LangChain provides most layers; these six are ours.
 | `InputGuard(classifier, threshold=0.5, fail_open=False)` | `AgentMiddleware`, `before_agent` with `@hook_config(can_jump_to=["end"])` | `before_agent(state, runtime)` | newest human message, Choice question, `_decide`; on exception allow if `fail_open` else block | None, or `{"messages": [AIMessage(REFUSE or ESCALATE, name="input_guard")], "jump_to": "end"}` |
 | `OutputGuard(classifier, threshold=0.5, fail_open=False)` | `AgentMiddleware`, `after_model` | `after_model(state, runtime)` | skip unless the last message is an AI message with content and no tool calls; Noul question with the user's role; on exception p = 0.0 if `fail_open` else 1.0 | None, or `{"messages": [RemoveMessage(id=last.id), AIMessage(WITHHELD, name="output_guard")]}` |
 | `Trace()` | `AgentMiddleware`, `wrap_model_call` and `wrap_tool_call` | `wrap_model_call(request, handler)`, `wrap_tool_call(request, handler)` | time the handler, read `usage_metadata` and tool calls | the handler's result, unchanged; appends to `self.events` |
-| `guard_tools` | `@wrap_tool_call` function | `guard_tools(request, handler)` | `send_email` whose `to` doesn't end with `company_domain`, or `fetch` of a URL where `is_private_url` is true | a "Blocked by policy" `ToolMessage`, or `handler(request)` |
+| `guard_tools` | `@wrap_tool_call` function, in `harness()` and `small_harness()` | `guard_tools(request, handler)` | `send_email` whose `to` doesn't end with `company_domain` (both lower-cased), or `fetch` of a URL where `is_private_url` is true | a "Blocked by policy" `ToolMessage`, or `handler(request)` |
 | `make_profile(base_prompt, k)` | `@dynamic_prompt` | returns `profile(request) -> str` | base prompt + "You are helping {name} ({role})." + top-k `relevant` facts for the newest human message | the system prompt string |
-| `make_memory_writer(model)` | `@after_agent` | returns `write_memories(state, runtime)` | first-person filter, structured extraction with `MemoryUpdate`, `save_fact(..., source="auto")`; exceptions logged | None |
+| `make_memory_writer(model)` | `@after_agent` | returns `write_memories(state, runtime)` | skip if the last message's `name` is in `GUARDS`; first-person filter; structured extraction with `MemoryUpdate`; `save_fact(..., source="auto")`, which replaces `CARD` matches with `[REDACTED]`; exceptions logged | None |
 
-`is_private_url(url)` resolves the host with `socket.gethostbyname` and returns True for private, loopback or link-local addresses, and for hosts that can't be resolved.
+`is_private_url(url)` resolves the host with `socket.getaddrinfo` and returns True if any of its IPv4 or IPv6 addresses is private, loopback or link-local, and for hosts that can't be resolved.
 
 ---
 
@@ -229,9 +231,9 @@ sequenceDiagram
   participant SP as Specialist graph
   participant T as Specialist tool
   SUP->>W: ask_docs_agent(question)
-  W->>AT: Trace, AutoMode (not listed, passes), ToolRetry, ToolError, guard_tools, HITL
+  W->>AT: Trace, AutoMode (send_email only, passes), ToolError, ToolRetry, guard_tools, HITL
   AT->>SP: invoke messages = user question, context = current(runtime)
-  SP->>T: search_docs(query) under small_harness()
+  SP->>T: search_docs(query) under small_harness() (ToolError, guard_tools, AutoMode)
   T-->>SP: sections the role may see
   SP-->>AT: final state
   AT-->>SUP: out messages last content only
@@ -253,7 +255,7 @@ flowchart LR
   SL --> E3["Event step: tool request or tool result line"]
 ```
 
-`app.run` writes steps into an `st.status` box, appends tokens to the answer, stores an interrupt in `S.pending[S.thread]`, maps the steps to the final message id (`S.steps`), then calls `st.rerun()` so the chat is redrawn from the checkpointer.
+`app.run` writes steps into an `st.status` box, appends tokens to the answer, maps the steps to the final message id (`S.steps`), then calls `st.rerun()` so the chat is redrawn from the checkpointer. It ignores `interrupt` events: on every draw the app reads `agent.get_state(cfg).interrupts`, so a paused approval is shown from the checkpointer and survives a refresh.
 
 ### Building the supervisor
 
@@ -298,15 +300,16 @@ flowchart TB
 | `models.get_model` | unknown provider prefix | `ValueError("Unknown provider ...")` |
 | `mcp_tools.load_mcp` | a server can't be configured or connected | `ServerStatus(ok=False, error=...)`, others continue |
 | `middleware.is_private_url` | DNS failure or bad URL | returns True (treated as unsafe) |
-| `tools.calculator` | anything other than numbers and + - * / | `ValueError`, turned into a message by `ToolErrorMiddleware` |
+| `tools.calculator` | anything other than numbers and + - * / | `ValueError`: not retried (not in `TRANSIENT`), turned into a message by `ToolErrorMiddleware` |
+| any tool | `ConnectionError` or `TimeoutError` | retried twice by `ToolRetryMiddleware`, then a message from `ToolErrorMiddleware` |
 | `tools.search_docs` | no matching section the role may see | `"No matching section in the docs you can access."` |
 | `memory.remember` / `recall` / `forget` | no store | `"Long-term memory is off."` |
 | `memory.make_memory_writer` | extractor error | logged, no facts saved, run unaffected |
-| `memory.save_fact` | empty or already known fact | returns False, nothing written |
+| `memory.save_fact` | empty or already known fact; a card number in the fact | returns False, nothing written; the number is replaced by `[REDACTED]` before saving |
 | `guardrails.InputGuard` | classifier error | block (or allow with `fail_open`) |
 | `guardrails.OutputGuard` | classifier error | withhold (or keep with `fail_open`) |
 | `decisions.ChatDecisionModel._classify` | unsupported question type | `ValueError` |
-| `decisions.choice_answer` | label not in the allowed labels | uses the first label |
+| `decisions.choice_answer` | label not in the allowed labels | `ValueError`, so `InputGuard` fails closed and the router stops the run |
 | `evals.main` | any case fails a trial | exit code 1 |
 | `observability.flush` | Langfuse off | no-op |
 
@@ -318,7 +321,7 @@ flowchart TB
 1. Write a typed function with a clear docstring in `tools.py` and decorate it with `@tool`. The docstring is what the model reads.
 2. If it needs the user, add `runtime: ToolRuntime[UserContext]` and call `current(runtime)`. The model never sees that argument.
 3. Give it to the supervisor (the `tools=` list in `agent.build_agent`) or to a specialist (its list in `agents.specialists`).
-4. If it has real-world effects: add its name to `AutoModeMiddleware(tools=[...])` in `guardrails.guardrails`, to `interrupt_on` in `agent.approval`, and a rule to `guard_tools` if a code-level policy applies. Put it on the supervisor, where these layers run.
+4. If it has real-world effects: add its name to the `AutoModeMiddleware(tools=[...])` list next to it (`guardrails.guardrails` for the supervisor, `agents.small_harness` for specialists), and a rule to `guard_tools` if a code-level policy applies. If a person must approve it, put it on the supervisor and add it to `interrupt_on` in `agent.approval`: only the supervisor has a checkpointer to pause and resume.
 5. For offline runs, add a rule to `fake_model.RULES` and its arguments to `tool_args`.
 6. Add a test, and a case to `evals.GOLDEN` if it is user-facing.
 
@@ -334,7 +337,7 @@ flowchart TB
 3. Wrap it in `agents.team` with `as_tool(s["x"], "ask_x_agent", "one-line description of when to use it")`.
 4. Mention the delegation rule in `prompts.SUPERVISOR`.
 5. Add an `ask_x_agent` rule to `fake_model.RULES` (after the specialist's own tool rule) and a test in `tests/test_multi_agent.py`.
-6. Risky tools belong on the supervisor, not in a specialist, because `small_harness()` has no guards.
+6. `small_harness()` already gives the specialist limits, retries, tool errors, `guard_tools` and tool-risk screening for `fetch` and `tavily_extract`. Add a risky tool of its own to that `AutoModeMiddleware` list; anything that needs human approval stays on the supervisor.
 
 ### Add a guardrail
 1. Define a `Noul` or `Choice` question with clear criteria.
@@ -354,23 +357,23 @@ Append `{"q": ..., "tools": {...}, "expect": ..., "user": ..., "why": ...}` to `
 
 ## 10. Testing strategy
 
-Every test runs **offline**: `tests/conftest.py` has an autouse fixture `_offline` that sets `MODEL=fake`, `MCP_SERVERS=directory` and a temporary `DB_PATH`, and clears the `load_mcp` cache before and after each test. With `MODEL=fake` the decision model is `RuleDecisionModel`. The suite has 54 tests.
+Every test runs **offline**: `tests/conftest.py` has an autouse fixture `_offline` that sets `MODEL=fake`, `MCP_SERVERS=directory` and a temporary `DB_PATH`, and clears the `load_mcp` cache before and after each test. With `MODEL=fake` the decision model is `RuleDecisionModel`. The suite has 62 tests.
 
 | File | Level | What it proves |
 |---|---|---|
 | `test_chat.py` | unit | the branch 01 chatbot: system prompt first, `reply` equals the joined stream, unknown provider is a clear error |
 | `test_agent.py` | integration | docs answer ("24 days"), exact calculator, HR-only filter for Mayank vs Alex, small talk uses no tool |
 | `test_mcp.py` | integration | directory tools discovered, a bad server is reported not fatal, Tavily key in a header not the URL, the agent finds Lee over MCP |
-| `test_harness.py` | unit and integration | harness layers in order, optional fallback layer, card numbers redacted, tool errors become messages, private URLs detected |
-| `test_memory.py` | integration | a fact crosses chats, memory is per user, questions are not saved, history is per thread, `forget` works, chats and facts survive a reopen of the SQLite files |
-| `test_guardrails.py` | unit and integration | injection refused, harassment escalated, normal questions pass, secrets withheld, failing classifier fails closed, `choice_answer` sums to 1, approve sends, reject sends nothing, the domain hook blocks after approval, risky content blocked by `AutoModeMiddleware` |
-| `test_multi_agent.py` | integration | the supervisor delegates to the right specialist, identity reaches the specialist, `TodoListMiddleware` is in the graph, routing picks large and small |
+| `test_harness.py` | unit and integration | harness layers in order (ToolError before ToolRetry), optional fallback layer, card numbers redacted, tool errors become messages, a flaky tool is retried before it becomes an error, private URLs detected including IPv6 loopback |
+| `test_memory.py` | integration | a fact crosses chats, memory is per user, questions are not saved, history is per thread, `forget` works, chats and facts survive a reopen of the SQLite files, card numbers never reach memory |
+| `test_guardrails.py` | unit and integration | injection refused, harassment escalated, normal questions pass, secrets withheld, failing classifier fails closed, an unknown label fails closed, `choice_answer` sums to 1, approve sends, reject sends nothing, the domain hook blocks after approval and ignores case, risky content blocked by `AutoModeMiddleware`, a blocked message is not saved to memory |
+| `test_multi_agent.py` | integration | the supervisor delegates to the right specialist, identity reaches the specialist, `TodoListMiddleware` is in the graph, routing picks large and small, `small_harness()` has `guard_tools` and `AutoModeMiddleware` |
 | `test_observability.py` | unit and integration | `Trace` records model and tool steps, Langfuse off without keys, session and user metadata when on, every golden case passes every trial (k = 2) |
-| `test_app.py` | UI (Streamlit `AppTest`) | chat replies, docs answer with steps shown, memory across chats in the app, approve flow |
+| `test_app.py` | UI (Streamlit `AppTest`) | chat replies, docs answer with steps shown, memory across chats in the app, approve flow, a paused approval survives a page refresh |
 | `test_learn.py` | smoke | each script in `learn/` runs offline and prints what it promises |
 
 **Test doubles used:** `FakeModel` (the model), `RuleDecisionModel` (the classifier), a `Broken` subclass of it (a failing classifier), a `monkeypatch`ed `langfuse_handler` (Langfuse on), in-memory checkpointer and store (the `build_agent` defaults), and the real local directory MCP server.
 
 **CI** (`.github/workflows/ci.yml`): `uv sync`, `ruff check .`, `pytest -q`, then `python -m harness_demo.evals` (pass^3 over the golden set), all with `MODEL=fake`.
 
-**Not covered by tests on this branch:** real providers, the Tavily, time and fetch servers, Langfuse delivery, `ChatDecisionModel` and `OpenAIClassifier`, `TOOL_SELECTOR_MODEL`, and the specialist-level gaps listed in [HLD section 10](HLD.md#10-security).
+**Not covered by tests on this branch:** real providers, the Tavily, time and fetch servers (so the web specialist's screening is checked only by its layer list), Langfuse delivery, `ChatDecisionModel` and `OpenAIClassifier`, and `TOOL_SELECTOR_MODEL`. The known limits are listed in [HLD section 11](HLD.md#known-limits-on-branch-08).
