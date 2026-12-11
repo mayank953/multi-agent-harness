@@ -70,7 +70,7 @@ class AssistantStack(Stack):
                  model: str, bedrock_arns: list[str] | None = None,
                  certificate_arn: str | None = None, screen_cidr: str | None = None,
                  alarm_email: str | None = None, p95_latency_seconds: float = 10,
-                 **kwargs) -> None:
+                 start_api: bool = True, **kwargs) -> None:
         super().__init__(scope, construct_id, **kwargs)
         vpc = self.network()
         db = self.database(vpc)
@@ -95,10 +95,13 @@ class AssistantStack(Stack):
         db_secrets = {"DB_USER": ecs.Secret.from_secrets_manager(db.secret, "username"),
                       "DB_PASSWORD": ecs.Secret.from_secrets_manager(db.secret, "password")}
 
-        api = self.api_service(cluster, image, role, env, db_secrets, certificate_arn)
+        api = self.api_service(cluster, image, role, env, db_secrets, certificate_arn,
+                               tasks=2 if start_api else 0)
         screen = self.screen_service(cluster, image, role, env, db_secrets, vpc, screen_cidr)
         for svc in (api.service, screen.service):
             db.connections.allow_default_port_from(svc, "chats and memories")
+            # start tasks once the writer instance exists, not just the cluster
+            svc.node.add_dependency(db.node.find_child("writer"))
         self.alarms(api, alarm_email, p95_latency_seconds)
 
         CfnOutput(self, "DocsBucketName", value=docs.bucket_name)
@@ -206,15 +209,17 @@ class AssistantStack(Stack):
                                             log_group=log_group))
         return task
 
-    def api_service(self, cluster, image, role, env, secrets, certificate_arn):
+    def api_service(self, cluster, image, role, env, secrets, certificate_arn, tasks):
         """The API behind a public load balancer, at least 2 tasks in 2 AZs.
         HTTPS when a certificate is given; without one it is HTTP only, which
-        exposes bearer tokens: fine for a first test, not for real users."""
+        exposes bearer tokens: fine for a first test, not for real users.
+        tasks=0 on the first deploy: with APP_ENV=prod the API refuses to start
+        until a human has put API_TOKENS into the app secret."""
         https = dict(certificate=acm.Certificate.from_certificate_arn(
             self, "Cert", certificate_arn), redirect_http=True,
             protocol=elbv2.ApplicationProtocol.HTTPS) if certificate_arn else {}
         api = patterns.ApplicationLoadBalancedFargateService(
-            self, "Api", cluster=cluster, desired_count=2,
+            self, "Api", cluster=cluster, desired_count=max(tasks, 1),
             task_definition=self.task("Api", image, role, env, secrets,
                                       port=8000, cpu=1024, memory=2048),
             public_load_balancer=True,
@@ -225,7 +230,9 @@ class AssistantStack(Stack):
             circuit_breaker=ecs.DeploymentCircuitBreaker(rollback=True),
             min_healthy_percent=100, **https)
         api.target_group.configure_health_check(path="/healthz", healthy_http_codes="200")
-        scaling = api.service.auto_scale_task_count(min_capacity=2, max_capacity=10)
+        if tasks == 0:   # the pattern insists on >= 1; CloudFormation allows 0
+            api.service.node.default_child.add_property_override("DesiredCount", 0)
+        scaling = api.service.auto_scale_task_count(min_capacity=tasks, max_capacity=10)
         scaling.scale_on_cpu_utilization("Cpu", target_utilization_percent=60)
         scaling.scale_on_request_count("Requests", requests_per_target=100,
                                        target_group=api.target_group)

@@ -7,6 +7,7 @@
     "certificate_arn": "",
     "screen_cidr": "",
     "alarm_email": "",
-    "p95_latency_seconds": 10
+    "p95_latency_seconds": 10,
+    "start_api": true
   }
 }

@@ -139,3 +139,18 @@ def test_https_and_an_open_screen_are_opt_in():
     assert {r["Properties"]["Scheme"] for r in lbs.values()} == {"internet-facing"}
     t.has_resource_properties("AWS::EC2::SecurityGroup", {"SecurityGroupIngress": [
         Match.object_like({"CidrIp": "203.0.113.0/24", "FromPort": 80})]})
+
+
+def test_first_deploy_can_hold_the_api_until_the_secret_is_set():
+    t = synth(start_api=False)
+    counts = sorted(r["Properties"]["DesiredCount"]
+                    for r in t.find_resources("AWS::ECS::Service").values())
+    assert counts == [0, 1]                               # API 0, screen 1
+    t.has_resource_properties("AWS::ApplicationAutoScaling::ScalableTarget",
+                              {"MinCapacity": 0, "MaxCapacity": 10})
+
+
+def test_services_wait_for_the_database_writer(template):
+    services = template.find_resources("AWS::ECS::Service")
+    for svc in services.values():
+        assert any(d.startswith("Dbwriter") for d in svc["DependsOn"])
