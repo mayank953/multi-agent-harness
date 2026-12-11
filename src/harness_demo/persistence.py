@@ -4,7 +4,7 @@
     store         long-term: facts about each user, shared by all their chats
 
 Both are SQLite files here, so chats and memories survive a restart. The
-same interfaces have Postgres versions for production (branch 10).
+same interfaces have Postgres versions for production (branch 09).
 """
 from __future__ import annotations
 

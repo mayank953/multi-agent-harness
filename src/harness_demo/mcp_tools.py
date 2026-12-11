@@ -67,7 +67,8 @@ def load_mcp() -> tuple[tuple[StructuredTool, ...], tuple[ServerStatus, ...]]:
             found = asyncio.run(asyncio.wait_for(
                 MultiServerMCPClient({name: cfg}).get_tools(), 60))
         except Exception as e:  # noqa: BLE001 - one bad server must not stop us
-            report.append(ServerStatus(name, False, [], f"{type(e).__name__}: {e}"[:200]))
+            error = f"{type(e).__name__}: {e}"[:200]
+            report.append(ServerStatus(name, False, [], error))
             continue
         tools += [with_sync(t, name) for t in found]
         report.append(ServerStatus(name, True, [t.name for t in found]))

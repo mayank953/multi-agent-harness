@@ -45,3 +45,9 @@ def test_model_routing_records_its_decision(monkeypatch):
     out = run("Compare our leave and expense policies and plan a trip")
     assert out["model_route"].choice == "large"
     assert run("Hi")["model_route"].choice == "small"
+
+
+def test_web_specialist_keeps_the_ssrf_hook_and_risk_screening():
+    from harness_demo.agents import small_harness
+    names = [getattr(m, "name", type(m).__name__) for m in small_harness()]
+    assert "guard_tools" in names and "AutoModeMiddleware" in names
