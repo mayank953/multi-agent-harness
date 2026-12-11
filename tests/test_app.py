@@ -24,7 +24,7 @@ def test_agent_answers_from_docs_and_shows_steps():
     at = start()
     at.chat_input[0].set_value("How many days of annual leave?").run()
     assert not at.exception and "24 days" in answers(at)
-    assert any("search_docs" in c.value for c in at.caption)   # steps shown
+    assert any("ask_docs_agent" in c.value for c in at.caption)  # steps shown
 
 
 def test_memory_crosses_chats_in_the_app():

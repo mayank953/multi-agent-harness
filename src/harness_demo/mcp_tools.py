@@ -55,7 +55,8 @@ class ServerStatus:
 
 @functools.cache
 def load_mcp() -> tuple[tuple[StructuredTool, ...], tuple[ServerStatus, ...]]:
-    """Connect to every configured server once per process."""
+    """Connect to every configured server once per process. Each tool is
+    tagged with its server in `metadata["mcp_server"]`."""
     tools, report = [], []
     for name in settings().mcp_servers:
         cfg = server_config(name)
@@ -68,24 +69,27 @@ def load_mcp() -> tuple[tuple[StructuredTool, ...], tuple[ServerStatus, ...]]:
         except Exception as e:  # noqa: BLE001 - one bad server must not stop us
             report.append(ServerStatus(name, False, [], f"{type(e).__name__}: {e}"[:200]))
             continue
-        tools += [with_sync(t) for t in found]
+        tools += [with_sync(t, name) for t in found]
         report.append(ServerStatus(name, True, [t.name for t in found]))
     return tuple(tools), tuple(report)
 
 
-def mcp_tools() -> list[StructuredTool]:
-    return list(load_mcp()[0])
+def mcp_tools(*servers: str) -> list[StructuredTool]:
+    """All MCP tools, or only those from the named servers."""
+    return [t for t in load_mcp()[0]
+            if not servers or t.metadata["mcp_server"] in servers]
 
 
 def mcp_status() -> list[ServerStatus]:
     return list(load_mcp()[1])
 
 
-def with_sync(t: StructuredTool) -> StructuredTool:
+def with_sync(t: StructuredTool, server: str = "") -> StructuredTool:
     """Adapter: MCP tools are async-only; our agent also calls them sync."""
     def run(**kwargs):
         return asyncio.run(t.coroutine(**kwargs))  # (content, artifact)
     return StructuredTool(name=t.name, description=t.description,
                           args_schema=t.args_schema, func=run,
                           coroutine=t.coroutine,
-                          response_format=t.response_format)
+                          response_format=t.response_format,
+                          metadata={**(t.metadata or {}), "mcp_server": server})

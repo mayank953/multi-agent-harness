@@ -27,10 +27,13 @@ RULES = [
     ("recall", r"what do you (know|remember) about me|\brecall\b"),
     ("calculator", r"\d+\s*[-+*/]\s*\d+|calculate|how much is"),
     ("find_colleague", PEOPLE),
+    ("ask_people_agent", PEOPLE),
     ("search_docs", POLICY),
+    ("ask_docs_agent", POLICY),
     ("get_current_time", r"what time|time is it|current time"),
     ("fetch", r"https?://"),
     ("tavily_search", NEWS),
+    ("ask_web_agent", NEWS),
 ]
 
 

@@ -14,6 +14,7 @@ EXPECT = {
     "04_middleware.py": "← result: 144",
     "05_memory.py": "chat B, turn 1: 2 messages",
     "06_approval.py": "outbox: ['hr@createhq.example']",
+    "07_subagent.py": "$220",
     "08_mcp.py": "Lee · Security",
 }
 

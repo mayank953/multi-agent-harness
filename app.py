@@ -1,7 +1,6 @@
 """Mini ChatGPT for CreateHQ employees.  Run:  uv run streamlit run app.py
 
-Branch 06: guardrails screen what goes in and out, and emails wait for
-your approval.
+Branch 07: a supervisor delegates to docs, web and people specialists.
 """
 from __future__ import annotations
 
@@ -58,7 +57,7 @@ with st.sidebar.expander("Connections (MCP)"):
                  or srv.error)
 
 st.title("💬 Mini ChatGPT")
-st.caption(f"Branch 06 · guardrails + approval · signed in as {user.name} ({user.role})")
+st.caption(f"Branch 07 · multi-agent · signed in as {user.name} ({user.role})")
 
 # ---------------------------------------------------------------- history (from the checkpointer)
 S.setdefault("steps", {})                     # answer id -> its tool steps
