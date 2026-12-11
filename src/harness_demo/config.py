@@ -5,9 +5,11 @@ learner needs. Nothing else in the package reads os.environ directly.
 """
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 from dataclasses import dataclass, field
+from urllib.parse import quote
 
 from dotenv import load_dotenv
 
@@ -17,6 +19,60 @@ load_dotenv(ROOT / ".env")
 
 def _int(name: str, default: int) -> int:
     return int(os.getenv(name, str(default)))
+
+
+def _database_url() -> str:
+    """DATABASE_URL, or one assembled from DB_HOST/DB_USER/DB_PASSWORD/DB_NAME.
+
+    On AWS the database password is injected by ECS as its own env var (from
+    the secret RDS generated), never as a ready-made URL, so the URL is built
+    here. User and password are URL-encoded: a generated password can hold
+    characters such as : ? # % that would otherwise break the URL.
+    """
+    if url := os.getenv("DATABASE_URL", ""):
+        return url
+    host, user, password, name = (os.getenv(f"DB_{k}", "") for k in
+                                  ("HOST", "USER", "PASSWORD", "NAME"))
+    if not (host and user and password and name):
+        return ""
+    port = os.getenv("DB_PORT", "") or "5432"
+    url = f"postgresql://{quote(user, safe='')}:{quote(password, safe='')}@{host}:{port}/{name}"
+    sslmode = os.getenv("DB_SSLMODE", "")
+    return f"{url}?sslmode={sslmode}" if sslmode else url
+
+
+def load_aws_secrets(client=None) -> list[str]:
+    """Copy the keys of the JSON secret named by AWS_SECRETS_ID into env vars.
+
+    Called once at startup (API, Streamlit) before settings are read, so the
+    rest of the code just sees ordinary env vars: model keys, LANGFUSE_*,
+    API_TOKENS. Read at runtime rather than injected one field at a time by
+    ECS, because a missing field would stop the task from starting while a
+    human is still filling the secret in.
+
+    Values already in the environment win (a local .env, an ECS env var);
+    empty strings count as unset, since copies of .env.example have `KEY=`.
+    Returns the names it set, never the values. Needs:  uv sync --extra aws
+    """
+    secret_id = os.getenv("AWS_SECRETS_ID", "")
+    if not secret_id:
+        return []
+    if client is None:
+        import boto3
+        client = boto3.client("secretsmanager")
+    raw = client.get_secret_value(SecretId=secret_id).get("SecretString") or "{}"
+    try:
+        values = json.loads(raw)
+    except json.JSONDecodeError:
+        values = None
+    if not isinstance(values, dict):   # never echo the value: it's a secret
+        raise ValueError(f"Secret {secret_id} must be a JSON object of NAME: value")
+    loaded = []
+    for name, value in values.items():
+        if value not in (None, "") and not os.getenv(name):
+            os.environ[name] = str(value)
+            loaded.append(name)
+    return sorted(loaded)
 
 
 @dataclass(frozen=True)
@@ -45,7 +101,7 @@ class Settings:
     large_model: str = ""
     # ---- service (branch 09)
     app_env: str = "dev"           # dev | prod (prod refuses unsafe settings)
-    database_url: str = ""         # postgresql://… ("" = SQLite at DB_PATH)
+    database_url: str = ""         # postgresql://… or DB_* parts ("" = SQLite)
     api_tokens: str = ""           # "token:user_id,…" ("" in dev = demo tokens)
     rate_limit_per_min: int = 20   # requests per user per minute
     log_json: bool = False
@@ -92,7 +148,7 @@ class Settings:
             small_model=os.getenv("SMALL_MODEL", ""),
             large_model=os.getenv("LARGE_MODEL", ""),
             app_env=os.getenv("APP_ENV", "dev"),
-            database_url=os.getenv("DATABASE_URL", ""),
+            database_url=_database_url(),
             api_tokens=os.getenv("API_TOKENS", ""),
             rate_limit_per_min=_int("RATE_LIMIT_PER_MIN", 20),
             log_json=os.getenv("LOG_JSON", "").lower() == "true",

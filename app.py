@@ -10,6 +10,7 @@ import streamlit as st
 from langgraph.types import Command
 
 from harness_demo.agent import build_agent
+from harness_demo.config import load_aws_secrets
 from harness_demo.mcp_tools import mcp_status
 from harness_demo.memory import facts, save_thread, threads
 from harness_demo.models import describe, get_model
@@ -26,6 +27,7 @@ S = st.session_state
 @st.cache_resource
 def system():
     """One agent and one set of databases for the whole server process."""
+    load_aws_secrets()               # no-op unless AWS_SECRETS_ID is set
     state, trace = open_state(), Trace()
     agent = build_agent(checkpointer=state.checkpointer, store=state.store,
                         trace=trace)

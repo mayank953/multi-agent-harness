@@ -1,12 +1,13 @@
 """AWS adapters, all offline: stubs stand in for Bedrock, S3, Secrets Manager
 and Redis, so these run in CI with no credentials and no network."""
 import io
+import os
 from types import SimpleNamespace
 
 import pytest
 
 from harness_demo import docs_source, models
-from harness_demo.config import ROOT, Settings
+from harness_demo.config import ROOT, Settings, load_aws_secrets
 from harness_demo.docs_source import load_docs, parse_s3_uri
 from harness_demo.models import PROVIDERS, get_model
 from harness_demo.tools import search_docs
@@ -111,3 +112,80 @@ def test_search_and_role_filter_are_identical_with_s3(s3, monkeypatch, user):
     monkeypatch.setenv("DOCS_S3_URI", "s3://handbook/docs")
     assert [search_docs.func(q, run) for q in questions] == local
     assert ("band" in local[0].lower()) == (user == "alex")    # HR-only doc
+
+
+# ---------------------------------------------------------------- database settings
+DB_PARTS = {"DB_HOST": "db.internal", "DB_USER": "assistant",
+            "DB_PASSWORD": "p@ss:w/rd#1%", "DB_NAME": "assistant"}
+
+
+@pytest.fixture
+def db_env(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    for k in ("DB_PORT", "DB_SSLMODE"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in DB_PARTS.items():
+        monkeypatch.setenv(k, v)
+    return monkeypatch
+
+
+def test_database_url_is_built_from_db_parts(db_env):
+    assert Settings.from_env().database_url == (
+        "postgresql://assistant:p%40ss%3Aw%2Frd%231%25@db.internal:5432/assistant")
+
+
+def test_db_port_and_sslmode_are_optional_extras(db_env):
+    db_env.setenv("DB_PORT", "6543")
+    db_env.setenv("DB_SSLMODE", "require")
+    assert Settings.from_env().database_url.endswith(
+        "@db.internal:6543/assistant?sslmode=require")
+
+
+def test_database_url_wins_and_missing_parts_mean_sqlite(db_env):
+    db_env.setenv("DATABASE_URL", "postgresql://a:b@c/d")
+    assert Settings.from_env().database_url == "postgresql://a:b@c/d"
+    db_env.delenv("DATABASE_URL")
+    db_env.delenv("DB_PASSWORD")
+    assert Settings.from_env().database_url == ""
+
+
+# ---------------------------------------------------------------- Secrets Manager
+class StubSecrets:
+    def __init__(self, secret_string):
+        self.secret_string, self.asked = secret_string, []
+
+    def get_secret_value(self, SecretId):
+        self.asked.append(SecretId)
+        return {"SecretString": self.secret_string}
+
+
+@pytest.fixture
+def secret_env(monkeypatch):
+    monkeypatch.setenv("AWS_SECRETS_ID", "createhq/app")
+    for k in ("ANTHROPIC_API_KEY", "LANGFUSE_SECRET_KEY", "API_TOKENS"):
+        monkeypatch.setenv(k, "")   # empty = unset, and restored after the test
+    return monkeypatch
+
+
+def test_secret_fills_only_unset_env_vars(secret_env):
+    secret_env.setenv("API_TOKENS", "tok-local:mayank")      # already set: kept
+    stub = StubSecrets('{"ANTHROPIC_API_KEY": "sk-1", "LANGFUSE_SECRET_KEY": "sk-lf",'
+                       ' "API_TOKENS": "tok-aws:alex", "UNUSED": ""}')
+    assert load_aws_secrets(stub) == ["ANTHROPIC_API_KEY", "LANGFUSE_SECRET_KEY"]
+    assert stub.asked == ["createhq/app"]
+    assert os.environ["ANTHROPIC_API_KEY"] == "sk-1"
+    assert os.environ["API_TOKENS"] == "tok-local:mayank"
+    assert Settings.from_env().api_tokens == "tok-local:mayank"
+
+
+def test_no_secret_id_means_no_call(monkeypatch):
+    monkeypatch.delenv("AWS_SECRETS_ID", raising=False)
+    stub = StubSecrets("{}")
+    assert load_aws_secrets(stub) == [] and stub.asked == []
+
+
+def test_an_empty_secret_is_fine_and_a_bad_one_is_clear(secret_env):
+    assert load_aws_secrets(StubSecrets("{}")) == []
+    with pytest.raises(ValueError, match="JSON object") as err:
+        load_aws_secrets(StubSecrets("not-json-hunter2"))
+    assert "hunter2" not in str(err.value)

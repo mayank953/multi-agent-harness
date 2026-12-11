@@ -27,7 +27,7 @@ from langgraph.types import Command
 from pydantic import BaseModel
 
 from ..agent import build_agent
-from ..config import settings
+from ..config import load_aws_secrets, settings
 from ..memory import facts, save_thread, threads
 from ..observability import Trace
 from ..persistence import State, is_ready, open_state
@@ -49,6 +49,8 @@ class Services:
 
 
 def build_services() -> Services:
+    if names := load_aws_secrets():     # no-op unless AWS_SECRETS_ID is set
+        log.info("Settings loaded from AWS Secrets Manager: %s", ", ".join(names))
     cfg = settings()
     if problems := cfg.problems():
         raise RuntimeError("Unsafe production settings: " + "; ".join(problems))
