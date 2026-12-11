@@ -60,6 +60,8 @@ Copy model ids exactly from the provider's model list.
 
 Each branch has a short guide in [`docs/steps/`](docs/steps): what was added, where it fits in the system, how to try it, and what to look at in the code.
 
+Branch 10 maps the design onto AWS: architecture, service mapping, assumptions, cost drivers, security and the (not yet run) deploy steps are in [`docs/AWS.md`](docs/AWS.md). The infrastructure is AWS CDK in [`infra/`](infra), checked offline; nothing is deployed.
+
 ## License
 
 MIT
