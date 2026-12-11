@@ -10,7 +10,7 @@
 | Profile + who is asking | `@dynamic_prompt` | the prompt is rebuilt for every call |
 | Card numbers redacted | `PIIMiddleware` | the model never sees them |
 | Call limits | `ModelCallLimitMiddleware`, `ToolCallLimitMiddleware` | no endless loops, no runaway bills |
-| Retries | `ModelRetryMiddleware`, `ToolRetryMiddleware` | blips don't become errors |
+| Retries | `ModelRetryMiddleware`, `ToolRetryMiddleware` (network blips and timeouts only, inside the error layer) | blips don't become errors; bad input isn't retried |
 | Tool errors | `ToolErrorMiddleware` | a crash becomes a message the model can fix |
 | Policy hook | `@wrap_tool_call guard_tools` | rules in code: no fetching internal addresses |
 | Old tool results cleared | `ContextEditingMiddleware` | keeps each call small |
