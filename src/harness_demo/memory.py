@@ -26,6 +26,7 @@ from .user_context import UserContext, current
 
 log = logging.getLogger(__name__)
 FIRST_PERSON = re.compile(r"\b(i|i'm|im|my|me|mine)\b", re.I)
+CARD = re.compile(r"\b(?:\d[ -]?){13,16}\b")        # never store card numbers
 
 
 class MemoryUpdate(BaseModel):
@@ -52,7 +53,7 @@ def facts(store, user_id: str) -> list[dict]:
 
 def save_fact(store, user_id: str, fact: str, source: str = "") -> bool:
     """Save one fact unless it's already known. True if saved."""
-    fact = fact.strip().rstrip(".")
+    fact = CARD.sub("[REDACTED]", fact.strip().rstrip("."))
     known = {f["fact"].lower() for f in facts(store, user_id)}
     if not fact or fact.lower() in known:
         return False
