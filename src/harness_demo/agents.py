@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from langchain.agents import create_agent
 from langchain.agents.middleware import (
+    AutoModeMiddleware,
     ModelCallLimitMiddleware,
     ModelRetryMiddleware,
     ToolErrorMiddleware,
@@ -20,16 +21,20 @@ from langchain.agents.middleware import (
 from langchain.tools import ToolRuntime, tool
 
 from . import prompts
+from .decisions import get_decision_model
 from .mcp_tools import mcp_tools
-from .middleware import tool_error_message
+from .middleware import guard_tools, tool_error_message
 from .tools import search_docs
 from .user_context import UserContext, current
 
 
 def small_harness():
-    """Specialists get a lighter harness: limits, retries, no crashes."""
+    """Specialists get a lighter harness: limits, retries, no crashes, and
+    the same hook and risky-tool screening wherever their tools need it."""
     return [ModelCallLimitMiddleware(run_limit=5), ModelRetryMiddleware(max_retries=2),
-            ToolErrorMiddleware(tool_error_message)]
+            ToolErrorMiddleware(tool_error_message), guard_tools,
+            AutoModeMiddleware(tools=["fetch", "tavily_extract"],
+                               classifier=get_decision_model())]
 
 
 def specialist(model, name: str, prompt: str, tools: list):

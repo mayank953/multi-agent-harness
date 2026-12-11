@@ -119,6 +119,6 @@ def guardrails(classifier):
     return [
         InputGuard(classifier, cfg.guard_threshold, cfg.guard_fail_open),
         OutputGuard(classifier, cfg.guard_threshold, cfg.guard_fail_open),
-        AutoModeMiddleware(tools=["send_email", "fetch", "tavily_extract"],
+        AutoModeMiddleware(tools=["send_email"],
                            classifier=classifier),          # risky tool calls
     ]
