@@ -35,6 +35,14 @@ def test_bedrock_model_is_built_by_init_chat_model(monkeypatch):
                     "temperature": 0, "max_retries": 2}
 
 
+def test_bedrock_model_id_keeps_its_version_suffix(monkeypatch):
+    pytest.importorskip("langchain_aws")   # the `aws` extra; builds, never calls
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    model = get_model("bedrock_converse:us.anthropic.example-model-v1:0")
+    assert type(model).__name__ == "ChatBedrockConverse"
+    assert model.model_id == "us.anthropic.example-model-v1:0"
+
+
 def test_bedrock_without_the_extra_says_how_to_install(monkeypatch):
     monkeypatch.setattr(models, "_installed", lambda module: False)
     with pytest.raises(ImportError, match="uv sync --extra aws"):
@@ -243,3 +251,9 @@ def test_redis_down_falls_back_to_a_local_bucket():
 
 def test_in_memory_limiter_is_the_default():
     assert isinstance(make_limiter(Settings()), TokenBucket)
+
+
+def test_redis_url_selects_the_shared_limiter():
+    pytest.importorskip("redis")      # the `redis` extra; client connects lazily
+    limiter = make_limiter(Settings(redis_url="redis://localhost:6379/0"))
+    assert isinstance(limiter, RedisTokenBucket)
