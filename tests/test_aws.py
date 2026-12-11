@@ -10,6 +10,12 @@ from harness_demo import docs_source, models
 from harness_demo.config import ROOT, Settings, load_aws_secrets
 from harness_demo.docs_source import load_docs, parse_s3_uri
 from harness_demo.models import PROVIDERS, get_model
+from harness_demo.service.ratelimit import (
+    BUCKET_LUA,
+    RedisTokenBucket,
+    TokenBucket,
+    make_limiter,
+)
 from harness_demo.tools import search_docs
 from harness_demo.user_context import DEMO_USERS
 
@@ -189,3 +195,51 @@ def test_an_empty_secret_is_fine_and_a_bad_one_is_clear(secret_env):
     with pytest.raises(ValueError, match="JSON object") as err:
         load_aws_secrets(StubSecrets("not-json-hunter2"))
     assert "hunter2" not in str(err.value)
+
+
+# ---------------------------------------------------------------- Redis rate limit
+class FakeRedis:
+    """A minimal stand-in for redis.Redis: one shared dict and a clock.
+    It can't run Lua, so register_script returns the same bucket arithmetic
+    in Python; what's tested here is the wiring (shared state across
+    replicas, keys per user, fallback), not the Lua itself."""
+
+    def __init__(self):
+        self.hashes, self.now, self.down = {}, 0.0, False
+
+    def register_script(self, lua):
+        assert lua == BUCKET_LUA
+
+        def run(keys, args):
+            if self.down:
+                raise ConnectionError("Redis unreachable")
+            rate, cap = float(args[0]), float(args[1])
+            tokens, last = self.hashes.get(keys[0], (cap, self.now))
+            tokens = min(cap, tokens + max(0.0, self.now - last) * rate)
+            ok = tokens >= 1
+            self.hashes[keys[0]] = (tokens - 1 if ok else tokens, self.now)
+            return int(ok)
+        return run
+
+
+def test_redis_buckets_are_shared_by_every_container():
+    redis = FakeRedis()
+    replica_a, replica_b = RedisTokenBucket(redis, 4), RedisTokenBucket(redis, 4)
+    calls = [r.allow("mayank") for r in (replica_a, replica_b) * 3]
+    assert calls == [True] * 4 + [False] * 2       # 4 per minute in total, not 8
+    assert replica_b.allow("alex")                  # per user
+    assert set(redis.hashes) == {"ratelimit:mayank", "ratelimit:alex"}
+    redis.now += 15                                 # 4/min: one token back
+    assert replica_a.allow("mayank") and not replica_b.allow("mayank")
+
+
+def test_redis_down_falls_back_to_a_local_bucket():
+    redis = FakeRedis()
+    redis.down = True
+    now = [0.0]
+    limiter = RedisTokenBucket(redis, 2, fallback=TokenBucket(2, clock=lambda: now[0]))
+    assert [limiter.allow("mayank") for _ in range(3)] == [True, True, False]
+
+
+def test_in_memory_limiter_is_the_default():
+    assert isinstance(make_limiter(Settings()), TokenBucket)

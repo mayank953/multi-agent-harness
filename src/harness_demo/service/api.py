@@ -35,7 +35,7 @@ from ..run import stream_run, thread
 from ..user_context import UserContext
 from .auth import current_user
 from .logs import request_id, setup_logging
-from .ratelimit import RateLimiter, TokenBucket
+from .ratelimit import RateLimiter, make_limiter
 
 log = logging.getLogger("harness_demo.api")
 
@@ -56,7 +56,7 @@ def build_services() -> Services:
         raise RuntimeError("Unsafe production settings: " + "; ".join(problems))
     state, trace = open_state(cfg), Trace()
     agent = build_agent(checkpointer=state.checkpointer, store=state.store, trace=trace)
-    return Services(agent, state, TokenBucket(cfg.rate_limit_per_min), trace)
+    return Services(agent, state, make_limiter(cfg), trace)
 
 
 @asynccontextmanager
